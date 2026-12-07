@@ -27,7 +27,7 @@
 ## 克隆与编译
 
 ```bash
-git clone --recursive https://github.com/<your-username>/pcm-power-gadget-macos.git
+git clone --recursive https://github.com/RuyimgByCN/pcm-power-gadget-macos.git
 cd pcm-power-gadget-macos
 
 # 自动将 patches/pcm-macos-port.patch 应用到 pcm/ 并编译驱动、核心库、CLI、App 与 DMG

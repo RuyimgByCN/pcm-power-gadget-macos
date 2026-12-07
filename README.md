@@ -27,7 +27,7 @@ A modern native macOS (`x86_64`) desktop power, frequency, thermal, and performa
 ## Quick Start (Clone & Build)
 
 ```bash
-git clone --recursive https://github.com/<your-username>/pcm-power-gadget-macos.git
+git clone --recursive https://github.com/RuyimgByCN/pcm-power-gadget-macos.git
 cd pcm-power-gadget-macos
 
 # Applies patches/pcm-macos-port.patch to pcm/ and builds kext, lib, cli, core, app, and dmg
