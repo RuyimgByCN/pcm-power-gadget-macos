@@ -1,0 +1,89 @@
+# PCM Power Gadget for macOS
+
+English | [简体中文](README.zh-CN.md)
+
+A modern native macOS (`x86_64`) desktop power, frequency, thermal, and performance monitor built on top of the latest **[Intel® Performance Counter Monitor (Intel® PCM)](https://github.com/intel/pcm)**. Designed as a modern successor to the discontinued **Intel Power Gadget**, with full support for **12th Gen+ Alder Lake / Raptor Lake hybrid P-Core & E-Core processors**.
+
+## Features
+
+- **Modern Intel PCM Backend**: Restores and upgrades `MacMSRDriver` on top of latest upstream `intel/pcm` (`8574a1f`), supporting hybrid `CPUID 0x1F` + `0x1A` topology (`Core` / `Atom`).
+- **Native SwiftUI + Swift Charts UI**: Zero-Electron overhead (`PCM Power Gadget.app`) with live charts for:
+  - **Power**: Package, IA Cores (PP0), GT iGPU (PP1), DRAM + PL1 reference line
+  - **Frequency**: P-Core Avg, E-Core Avg, All-Core Avg, Peak Core + Base clock reference
+  - **Temperature**: Package & Hottest Core temperature + `TjMax` margin
+  - **Utilization & IPC**: C0 active residency (%), IPC, Package C-States, and Memory Bandwidth
+- **Per-Core Monitor & Menu Bar Readout**: Inspect individual P-Core / E-Core frequencies, utilization, and temperatures, plus live compact stats in the macOS menu bar.
+- **PowerLog-Compatible CSV Export**: Record and export telemetry directly to `.csv`.
+- **Auto Localization**: Automatically adapts to **English** and **Simplified Chinese (`zh-Hans`)** based on macOS system language.
+- **Packaged as DMG**: Self-contained `PCM-Power-Gadget-2.0.0.dmg` bundling `.app`, `PcmMsrDriver.kext`, `pcm-gadget-core`, and helper scripts.
+
+## Requirements
+
+- **Hardware**: Intel `x86_64` Mac (or Intel-based macOS environment; Apple Silicon is not supported as hardware Intel MSR/PMU counters are required).
+- **OS**: macOS 14.0+ (tested on **macOS 26 / Darwin 25.6** with **12th Gen Intel Core i9-12900H**).
+- **KEXT Loading**: Because `PcmMsrDriver.kext` is locally built and unsigned (no Apple KEXT Developer ID), **SIP Kext Signing must be disabled** (`csrutil enable --without kext` or custom SIP configuration) and extension loading may require approval in *System Settings → Privacy & Security*.
+- **Build Toolchain**: Xcode (with macOS SDK `Kernel.framework`), `clang++`, `swiftc`, `make`, `python3` (no Homebrew or CMake required).
+
+## Quick Start (Clone & Build)
+
+```bash
+git clone --recursive https://github.com/<your-username>/pcm-power-gadget-macos.git
+cd pcm-power-gadget-macos
+
+# Applies patches/pcm-macos-port.patch to pcm/ and builds kext, lib, cli, core, app, and dmg
+make -j8 all
+```
+
+If you only want individual targets:
+
+```bash
+make setup        # Apply macOS port patch to pcm/ submodule
+make kext         # Build build/PcmMsrDriver.kext
+make lib cli      # Build libPcmMsr.dylib, libpcm.a, pcm, pcm-power
+make core         # Build build/bin/pcm-gadget-core
+make app          # Build build/PCM Power Gadget.app
+make dmg          # Package build/PCM-Power-Gadget-2.0.0.dmg
+```
+
+## Installation & Usage
+
+### 1. GUI App (DMG)
+1. Open `build/PCM-Power-Gadget-2.0.0.dmg` and drag **PCM Power Gadget.app** into **Applications**.
+2. Launch **PCM Power Gadget** and click **Start Hardware** (prompts once for administrator privileges to load `PcmMsrDriver.kext` and start the `pcm-gadget-core` daemon on a read-only Unix socket).
+3. You can also click **Demo** to preview the UI without loading the kernel driver.
+
+### 2. CLI Tools
+```bash
+sudo ./scripts/install-kext.sh
+sudo ./build/bin/pcm 1
+sudo ./build/bin/pcm-power
+sudo ./build/bin/pcm-gadget-core --interval 1000 --count 5
+```
+
+### 3. Uninstall KEXT
+```bash
+sudo ./scripts/unload-kext.sh
+# or if installed in /Applications:
+sudo "/Applications/PCM Power Gadget.app/Contents/Resources/scripts/unload-kext.sh"
+```
+
+## Repository Structure
+
+```text
+├── Makefile                        # Native Xcode toolchain build & DMG packaging
+├── patches/pcm-macos-port.patch    # Complete macOS port + MacMSRDriver diff over intel/pcm
+├── pcm/                            # Upstream intel/pcm submodule (pinned at 8574a1f)
+├── gadget-core/pcm-gadget-core.cpp # Root telemetry daemon & NDJSON/CSV streaming engine
+├── macos-app/                      # Native SwiftUI + Swift Charts app & en/zh-Hans strings
+└── scripts/                        # Patch, KEXT install/unload, daemon helper, and DMG scripts
+```
+
+## Architecture & Safety Notes
+
+- **Safe MSR Reads**: Kernel driver reads MSRs via XNU's `#GP`-protected `rdmsr_carefully`.
+- **Allowlisted & Hybrid-Safe MSR Writes**: Kernel writes are restricted to PCM PMU/monitoring MSRs, probed on the target core via `rdmsr_carefully`, and `IA32_CR_PERF_GLOBAL_CTRL` / `IA32_CR_FIXED_CTR_CTRL` bitmasks are sanitized per core via `CPUID 0xA` so P-Core-only bits are never written to E-Cores.
+- **64-bit MMIO & Bounds Checks**: Supports 64-bit physical MMIO mapping with per-client address-range validation and `IOLock` synchronization on PCI config I/O ports.
+
+## License
+
+[BSD 3-Clause License](LICENSE) — built on [Intel® PCM](https://github.com/intel/pcm).

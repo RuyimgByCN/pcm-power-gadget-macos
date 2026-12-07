@@ -1,0 +1,2314 @@
+diff --git a/src/MacMSRDriver/MSRAccessor.cpp b/src/MacMSRDriver/MSRAccessor.cpp
+new file mode 100644
+index 0000000..00a8bbf
+--- /dev/null
++++ b/src/MacMSRDriver/MSRAccessor.cpp
+@@ -0,0 +1,185 @@
++// SPDX-License-Identifier: BSD-3-Clause
++// Copyright (c) 2012, Intel Corporation
++// written by Austen Ott
++//
++#include "MSRAccessor.h"
++#include <stdexcept>
++#include <iostream>
++#include <iomanip>
++
++using namespace std;
++
++bool MSRAccessor::isDriverLoaded()
++{
++    io_service_t svc = IOServiceGetMatchingService(kIOMainPortDefault,
++                                                   IOServiceMatching(kPcmMsrDriverClassName));
++    if (svc != IO_OBJECT_NULL)
++    {
++        IOObjectRelease(svc);
++        return true;
++    }
++    return false;
++}
++
++MSRAccessor::MSRAccessor()
++{
++    service = IOServiceGetMatchingService(kIOMainPortDefault,
++                                          IOServiceMatching(kPcmMsrDriverClassName));
++    if (service == IO_OBJECT_NULL)
++    {
++        throw std::runtime_error("PcmMsrDriver.kext is not loaded (IOService '" kPcmMsrDriverClassName "' not found).");
++    }
++
++    kern_return_t kr = openConnection();
++    if (kr != KERN_SUCCESS)
++    {
++        IOObjectRelease(service);
++        service = IO_OBJECT_NULL;
++        throw std::runtime_error("Failed to open connection to PcmMsrDriver.kext (administrator / sudo privileges required).");
++    }
++}
++
++int32_t MSRAccessor::buildTopology(uint32_t num_cores, void* pTopos)
++{
++    if (connect == IO_OBJECT_NULL || !pTopos || num_cores == 0) return -1;
++    size_t topology_struct_size = sizeof(TopologyEntry) * num_cores;
++
++    kern_return_t ret = IOConnectCallStructMethod(connect, kBuildTopology,
++                                                  NULL, 0,
++                                                  pTopos, &topology_struct_size);
++    return (ret == KERN_SUCCESS) ? 0 : -1;
++}
++
++int32_t MSRAccessor::read(uint32_t core_num, uint64_t msr_num, uint64_t * value)
++{
++    if (connect == IO_OBJECT_NULL || !value) return -1;
++    pcm_msr_data_t idatas{}, odatas{};
++
++    size_t struct_size = sizeof(pcm_msr_data_t);
++    idatas.msr_num = (uint32_t)msr_num;
++    idatas.cpu_num = core_num;
++
++    kern_return_t ret = IOConnectCallStructMethod(connect, kReadMSR,
++                                                  &idatas, struct_size,
++                                                  &odatas, &struct_size);
++
++    if (ret == KERN_SUCCESS)
++    {
++        *value = odatas.value;
++        return sizeof(uint64_t);
++    }
++    return -1;
++}
++
++int32_t MSRAccessor::write(uint32_t core_num, uint64_t msr_num, uint64_t value)
++{
++    if (connect == IO_OBJECT_NULL) return -1;
++    pcm_msr_data_t idatas{};
++
++    idatas.value = value;
++    idatas.msr_num = (uint32_t)msr_num;
++    idatas.cpu_num = core_num;
++
++    kern_return_t ret = IOConnectCallStructMethod(connect, kWriteMSR,
++                                                  &idatas, sizeof(pcm_msr_data_t),
++                                                  NULL, NULL);
++
++    if (ret == KERN_SUCCESS)
++    {
++        return sizeof(uint64_t);
++    }
++    return -1;
++}
++
++uint32_t MSRAccessor::getNumInstances()
++{
++    if (connect == IO_OBJECT_NULL) return 0;
++    uint32_t output_count = 1;
++    uint64_t knum_insts = 0;
++
++    kern_return_t kernResult = IOConnectCallScalarMethod(connect,
++                                                         kGetNumInstances,
++                                                         NULL, 0,
++                                                         &knum_insts, &output_count);
++    if (kernResult != KERN_SUCCESS)
++    {
++        cerr << "IOConnectCallScalarMethod returned 0x" << hex << setw(8) << kernResult << dec << endl;
++    }
++    return (uint32_t)knum_insts;
++}
++
++uint32_t MSRAccessor::incrementNumInstances()
++{
++    if (connect == IO_OBJECT_NULL) return 0;
++    uint32_t output_count = 1;
++    uint64_t knum_insts = 0;
++
++    kern_return_t kernResult = IOConnectCallScalarMethod(connect,
++                                                         kIncrementNumInstances,
++                                                         NULL, 0,
++                                                         &knum_insts, &output_count);
++    if (kernResult != KERN_SUCCESS)
++    {
++        cerr << "IOConnectCallScalarMethod returned 0x" << hex << setw(8) << kernResult << dec << endl;
++    }
++    return (uint32_t)knum_insts;
++}
++
++uint32_t MSRAccessor::decrementNumInstances()
++{
++    if (connect == IO_OBJECT_NULL) return 0;
++    uint32_t output_count = 1;
++    uint64_t knum_insts = 0;
++
++    kern_return_t kernResult = IOConnectCallScalarMethod(connect, kDecrementNumInstances,
++                                                         NULL, 0,
++                                                         &knum_insts, &output_count);
++    if (kernResult != KERN_SUCCESS)
++    {
++        cerr << "IOConnectCallScalarMethod returned 0x" << hex << setw(8) << kernResult << dec << endl;
++    }
++    return (uint32_t)knum_insts;
++}
++
++MSRAccessor::~MSRAccessor()
++{
++    closeConnection();
++}
++
++kern_return_t MSRAccessor::openConnection()
++{
++    kern_return_t kernResult = IOServiceOpen(service, mach_task_self(), 0, &connect);
++
++    if (kernResult != KERN_SUCCESS)
++    {
++        connect = IO_OBJECT_NULL;
++        cerr << "IOServiceOpen returned 0x" << hex << setw(8) << kernResult << dec << endl;
++    }
++    else
++    {
++        kernResult = IOConnectCallScalarMethod(connect, kOpenDriver, NULL, 0, NULL, NULL);
++        if (kernResult != KERN_SUCCESS)
++        {
++            cerr << "kOpenDriver returned 0x" << hex << setw(8) << kernResult << dec << endl;
++            IOServiceClose(connect);
++            connect = IO_OBJECT_NULL;
++        }
++    }
++
++    return kernResult;
++}
++
++void MSRAccessor::closeConnection()
++{
++    if (connect != IO_OBJECT_NULL)
++    {
++        IOConnectCallScalarMethod(connect, kCloseDriver, NULL, 0, NULL, NULL);
++        IOServiceClose(connect);
++        connect = IO_OBJECT_NULL;
++    }
++    if (service != IO_OBJECT_NULL)
++    {
++        IOObjectRelease(service);
++        service = IO_OBJECT_NULL;
++    }
++}
+diff --git a/src/MacMSRDriver/MSRAccessor.h b/src/MacMSRDriver/MSRAccessor.h
+new file mode 100644
+index 0000000..a4e28f5
+--- /dev/null
++++ b/src/MacMSRDriver/MSRAccessor.h
+@@ -0,0 +1,31 @@
++// SPDX-License-Identifier: BSD-3-Clause
++// Copyright (c) 2012, Intel Corporation
++// written by Austen Ott
++//
++#ifndef PCM_MSR_ACCESSOR_H
++#define PCM_MSR_ACCESSOR_H
++
++#include <IOKit/IOKitLib.h>
++#include "PcmMsr/UserKernelShared.h"
++
++class MSRAccessor
++{
++private:
++    io_service_t service = IO_OBJECT_NULL;
++    io_connect_t connect = IO_OBJECT_NULL;
++    kern_return_t openConnection();
++    void closeConnection();
++public:
++    MSRAccessor();
++    static bool isDriverLoaded();
++    int32_t read(uint32_t cpu_num, uint64_t msr_num, uint64_t * value);
++    int32_t write(uint32_t cpu_num, uint64_t msr_num, uint64_t value);
++    int32_t buildTopology(uint32_t num_cores, void*);
++
++    uint32_t getNumInstances();
++    uint32_t incrementNumInstances();
++    uint32_t decrementNumInstances();
++    ~MSRAccessor();
++};
++
++#endif
+diff --git a/src/MacMSRDriver/MSRKernel.h b/src/MacMSRDriver/MSRKernel.h
+new file mode 100644
+index 0000000..808d4a0
+--- /dev/null
++++ b/src/MacMSRDriver/MSRKernel.h
+@@ -0,0 +1,16 @@
++// SPDX-License-Identifier: BSD-3-Clause
++// Copyright (c) 2012, Intel Corporation
++// written by Austen Ott
++//    
++#define PcmMsrDriverClassName com_intel_driver_PcmMsr
++#define kPcmMsrDriverClassName "com_intel_driver_PcmMsr"
++#ifndef MSR_KERNEL_SHARED
++#define MSR_KERNEL_SHARED
++#include <stdint.h>
++typedef struct {
++    uint64_t value;
++    uint32_t cpu_num;
++    uint32_t msr_num;
++} pcm_msr_data_t;
++
++#endif
+diff --git a/src/MacMSRDriver/PCIDriverInterface.cpp b/src/MacMSRDriver/PCIDriverInterface.cpp
+new file mode 100644
+index 0000000..2ac7a26
+--- /dev/null
++++ b/src/MacMSRDriver/PCIDriverInterface.cpp
+@@ -0,0 +1,186 @@
++// SPDX-License-Identifier: BSD-3-Clause
++// Copyright (c) 2013, Intel Corporation
++// written by Patrick Konsor
++//
++
++#include <stdio.h>
++#include <map>
++#include <mutex>
++#include "PCIDriverInterface.h"
++#include <IOKit/IOKitLib.h>
++#include "PcmMsr/UserKernelShared.h"
++
++static io_connect_t PCIDriver_connect = IO_OBJECT_NULL;
++static std::map<uint8_t*, void*> PCIDriver_mmap;
++static std::mutex PCIDriver_mutex;
++
++extern "C"
++int PCIDriver_setupDriver()
++{
++    kern_return_t   kern_result;
++    io_iterator_t   iterator = IO_OBJECT_NULL;
++    bool            driverFound = false;
++    io_service_t    local_driver_service = IO_OBJECT_NULL;
++
++    kern_result = IOServiceGetMatchingServices(kIOMainPortDefault,
++                                               IOServiceMatching(kPcmMsrDriverClassName),
++                                               &iterator);
++    if (kern_result != KERN_SUCCESS) {
++        fprintf(stderr, "[error] IOServiceGetMatchingServices returned 0x%08x\n", kern_result);
++        return kern_result;
++    }
++
++    while ((local_driver_service = IOIteratorNext(iterator)) != IO_OBJECT_NULL) {
++        driverFound = true;
++        break;
++    }
++    IOObjectRelease(iterator);
++
++    if (!driverFound) {
++        fprintf(stderr, "[error] No matching drivers found \"%s\".\n", kPcmMsrDriverClassName);
++        return KERN_FAILURE;
++    }
++
++    kern_result = IOServiceOpen(local_driver_service, mach_task_self(), 0, &PCIDriver_connect);
++    IOObjectRelease(local_driver_service);
++    if (kern_result != KERN_SUCCESS) {
++        PCIDriver_connect = IO_OBJECT_NULL;
++        fprintf(stderr, "[error] IOServiceOpen returned 0x%08x\n", kern_result);
++        return kern_result;
++    }
++
++    return KERN_SUCCESS;
++}
++
++static kern_return_t ensurePCIConnect()
++{
++    if (PCIDriver_connect == IO_OBJECT_NULL) {
++        return PCIDriver_setupDriver();
++    }
++    return KERN_SUCCESS;
++}
++
++extern "C"
++uint32_t PCIDriver_read32(uint32_t addr, uint32_t* val)
++{
++    std::lock_guard<std::mutex> lock(PCIDriver_mutex);
++    if (ensurePCIConnect() != KERN_SUCCESS) return KERN_FAILURE;
++
++    uint64_t input[] = { (uint64_t)addr };
++    uint64_t val_ = 0;
++    uint32_t outputCnt = 1;
++    kern_return_t result = IOConnectCallScalarMethod(PCIDriver_connect, kRead, input, 1, &val_, &outputCnt);
++    if (val) *val = (uint32_t)val_;
++    return result;
++}
++
++extern "C"
++uint32_t PCIDriver_read64(uint32_t addr, uint64_t* val)
++{
++    std::lock_guard<std::mutex> lock(PCIDriver_mutex);
++    if (ensurePCIConnect() != KERN_SUCCESS) return KERN_FAILURE;
++
++    uint64_t input[] = { (uint64_t)addr };
++    uint64_t lo = 0;
++    uint64_t hi = 0;
++    uint32_t outputCnt = 1;
++    kern_return_t result = IOConnectCallScalarMethod(PCIDriver_connect, kRead, input, 1, &lo, &outputCnt);
++    input[0] = (uint64_t)addr + 4;
++    outputCnt = 1;
++    result |= IOConnectCallScalarMethod(PCIDriver_connect, kRead, input, 1, &hi, &outputCnt);
++    if (val) *val = (hi << 32) | lo;
++    return result;
++}
++
++extern "C"
++uint32_t PCIDriver_write32(uint32_t addr, uint32_t val)
++{
++    std::lock_guard<std::mutex> lock(PCIDriver_mutex);
++    if (ensurePCIConnect() != KERN_SUCCESS) return KERN_FAILURE;
++
++    uint64_t input[] = { (uint64_t)addr, (uint64_t)val };
++    return IOConnectCallScalarMethod(PCIDriver_connect, kWrite, input, 2, NULL, 0);
++}
++
++extern "C"
++uint32_t PCIDriver_write64(uint32_t addr, uint64_t val)
++{
++    std::lock_guard<std::mutex> lock(PCIDriver_mutex);
++    if (ensurePCIConnect() != KERN_SUCCESS) return KERN_FAILURE;
++
++    uint64_t input[] = { (uint64_t)addr, val & 0xffffffff };
++    kern_return_t result = IOConnectCallScalarMethod(PCIDriver_connect, kWrite, input, 2, NULL, 0);
++    input[0] = (uint64_t)addr + 4;
++    input[1] = val >> 32;
++    result |= IOConnectCallScalarMethod(PCIDriver_connect, kWrite, input, 2, NULL, 0);
++    return result;
++}
++
++extern "C"
++uint32_t PCIDriver_mapMemory(uint64_t address, uint8_t** virtual_address)
++{
++    std::lock_guard<std::mutex> lock(PCIDriver_mutex);
++    if (ensurePCIConnect() != KERN_SUCCESS) return KERN_FAILURE;
++    if (!virtual_address) return KERN_INVALID_ARGUMENT;
++
++    uint64_t input[] = { address };
++    uint64_t output[2] = { 0, 0 };
++    uint32_t outputCnt = 2;
++    kern_return_t result = IOConnectCallScalarMethod(PCIDriver_connect, kMapMemory, input, 1, output, &outputCnt);
++    if (result == KERN_SUCCESS && output[0] != 0 && output[1] != 0) {
++        PCIDriver_mmap[(uint8_t*)output[1]] = (void*)output[0];
++        *virtual_address = (uint8_t*)output[1];
++    } else {
++        *virtual_address = nullptr;
++        if (result == KERN_SUCCESS) result = KERN_FAILURE;
++    }
++    return result;
++}
++
++extern "C"
++uint32_t PCIDriver_unmapMemory(uint8_t* virtual_address)
++{
++    std::lock_guard<std::mutex> lock(PCIDriver_mutex);
++    if (ensurePCIConnect() != KERN_SUCCESS) return KERN_FAILURE;
++
++    auto it = PCIDriver_mmap.find(virtual_address);
++    if (it != PCIDriver_mmap.end() && it->second != NULL) {
++        uint64_t input[] = { (uint64_t)it->second };
++        kern_return_t result = IOConnectCallScalarMethod(PCIDriver_connect, kUnmapMemory, input, 1, NULL, 0);
++        PCIDriver_mmap.erase(it);
++        return result;
++    }
++    return KERN_INVALID_ADDRESS;
++}
++
++extern "C"
++uint32_t PCIDriver_readMemory32(uint8_t* address, uint32_t* val)
++{
++    std::lock_guard<std::mutex> lock(PCIDriver_mutex);
++    if (ensurePCIConnect() != KERN_SUCCESS) return KERN_FAILURE;
++
++    uint64_t input[] = { (uint64_t)address };
++    uint64_t val_ = 0;
++    uint32_t outputCnt = 1;
++    kern_return_t result = IOConnectCallScalarMethod(PCIDriver_connect, kReadMemory, input, 1, &val_, &outputCnt);
++    if (val) *val = (uint32_t)val_;
++    return result;
++}
++
++extern "C"
++uint32_t PCIDriver_readMemory64(uint8_t* address, uint64_t* val)
++{
++    std::lock_guard<std::mutex> lock(PCIDriver_mutex);
++    if (ensurePCIConnect() != KERN_SUCCESS) return KERN_FAILURE;
++
++    uint64_t input[] = { (uint64_t)address };
++    uint64_t lo = 0;
++    uint64_t hi = 0;
++    uint32_t outputCnt = 1;
++    kern_return_t result = IOConnectCallScalarMethod(PCIDriver_connect, kReadMemory, input, 1, &lo, &outputCnt);
++    input[0] = (uint64_t)address + 4;
++    outputCnt = 1;
++    result |= IOConnectCallScalarMethod(PCIDriver_connect, kReadMemory, input, 1, &hi, &outputCnt);
++    if (val) *val = (hi << 32) | lo;
++    return result;
++}
+diff --git a/src/MacMSRDriver/PCIDriverInterface.h b/src/MacMSRDriver/PCIDriverInterface.h
+new file mode 100644
+index 0000000..fecb071
+--- /dev/null
++++ b/src/MacMSRDriver/PCIDriverInterface.h
+@@ -0,0 +1,35 @@
++// SPDX-License-Identifier: BSD-3-Clause
++// Copyright (c) 2013, Intel Corporation
++// written by Patrick Konsor
++//
++
++#ifndef pci_driver_driverinterface_h
++#define pci_driver_driverinterface_h
++
++#include <stdint.h>
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++#define PCI_ENABLE                         0x80000000
++#define FORM_PCI_ADDR(bus,dev,fun,off)     (((PCI_ENABLE))          |   \
++                                            ((bus & 0xFF) << 16)    |   \
++                                            ((dev & 0x1F) << 11)    |   \
++                                            ((fun & 0x07) <<  8)    |   \
++                                            ((off & 0xFF) <<  0))
++
++uint32_t PCIDriver_read32(uint32_t addr, uint32_t* val);
++uint32_t PCIDriver_read64(uint32_t addr, uint64_t* val);
++uint32_t PCIDriver_write32(uint32_t addr, uint32_t val);
++uint32_t PCIDriver_write64(uint32_t addr, uint64_t val);
++uint32_t PCIDriver_mapMemory(uint64_t address, uint8_t** virtual_address);
++uint32_t PCIDriver_unmapMemory(uint8_t* virtual_address);
++uint32_t PCIDriver_readMemory32(uint8_t* address, uint32_t* val);
++uint32_t PCIDriver_readMemory64(uint8_t* address, uint64_t* val);
++
++#ifdef __cplusplus
++}
++#endif
++
++#endif
+diff --git a/src/MacMSRDriver/PcmMsr/PcmMsr-Info.plist b/src/MacMSRDriver/PcmMsr/PcmMsr-Info.plist
+new file mode 100644
+index 0000000..c6956fe
+--- /dev/null
++++ b/src/MacMSRDriver/PcmMsr/PcmMsr-Info.plist
+@@ -0,0 +1,53 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
++<plist version="1.0">
++<dict>
++	<key>CFBundleDevelopmentRegion</key>
++	<string>English</string>
++	<key>CFBundleExecutable</key>
++	<string>PcmMsrDriver</string>
++	<key>CFBundleIdentifier</key>
++	<string>com.intel.driver.PcmMsr</string>
++	<key>CFBundleInfoDictionaryVersion</key>
++	<string>6.0</string>
++	<key>CFBundleName</key>
++	<string>PcmMsrDriver</string>
++	<key>CFBundlePackageType</key>
++	<string>KEXT</string>
++	<key>CFBundleShortVersionString</key>
++	<string>2.0.0</string>
++	<key>CFBundleSignature</key>
++	<string>????</string>
++	<key>CFBundleVersion</key>
++	<string>2.0.0</string>
++	<key>IOKitPersonalities</key>
++	<dict>
++		<key>PcmMsrClient</key>
++		<dict>
++			<key>CFBundleIdentifier</key>
++			<string>com.intel.driver.PcmMsr</string>
++			<key>IOClass</key>
++			<string>com_intel_driver_PcmMsr</string>
++			<key>IOMatchCategory</key>
++			<string>com_intel_driver_PcmMsr</string>
++			<key>IOProbeScore</key>
++			<integer>1000</integer>
++			<key>IOProviderClass</key>
++			<string>IOResources</string>
++			<key>IOResourceMatch</key>
++			<string>IOKit</string>
++			<key>IOUserClientClass</key>
++			<string>com_intel_driver_PcmMsrClient</string>
++		</dict>
++	</dict>
++	<key>OSBundleLibraries</key>
++	<dict>
++		<key>com.apple.kpi.iokit</key>
++		<string>10.9</string>
++		<key>com.apple.kpi.libkern</key>
++		<string>10.9</string>
++		<key>com.apple.kpi.unsupported</key>
++		<string>10.9</string>
++	</dict>
++</dict>
++</plist>
+diff --git a/src/MacMSRDriver/PcmMsr/PcmMsr.cpp b/src/MacMSRDriver/PcmMsr/PcmMsr.cpp
+new file mode 100644
+index 0000000..d99e622
+--- /dev/null
++++ b/src/MacMSRDriver/PcmMsr/PcmMsr.cpp
+@@ -0,0 +1,545 @@
++// SPDX-License-Identifier: BSD-3-Clause
++// Copyright (c) 2012, Intel Corporation
++// written by Austen Ott
++//
++#include <IOKit/IOLib.h>
++#include <libkern/sysctl.h>
++#include "PcmMsr.h"
++
++PcmMsrDriverClassName *g_pci_driver = NULL;
++
++extern "C" {
++    extern void mp_rendezvous_no_intrs(void (*func)(void *), void *arg);
++    extern int cpu_number(void);
++    extern int rdmsr_carefully(uint32_t msr, uint32_t *lo, uint32_t *hi);
++}
++
++static inline void raw_wrmsr(uint32_t msr, uint64_t val)
++{
++    uint32_t lo = (uint32_t)(val & 0xFFFFFFFFULL);
++    uint32_t hi = (uint32_t)(val >> 32);
++    __asm__ volatile ("wrmsr" : : "c"(msr), "a"(lo), "d"(hi));
++}
++
++static bool isAllowedWriteMSR(uint32_t msr)
++{
++    if (msr == 0x8B) return true; // MSR_IA32_BIOS_SIGN_ID
++    if (msr >= 0xC1 && msr <= 0xC8) return true; // IA32_PMC0..7
++    if (msr >= 0x4C1 && msr <= 0x4C8) return true; // IA32_A_PMC0..7
++    if (msr >= 0x186 && msr <= 0x18D) return true; // IA32_PERFEVTSEL0..7
++    if (msr == 0x1A6 || msr == 0x1A7 || msr == 0x1D9) return true; // OFFCORE_RSP, DEBUGCTL
++    if (msr >= 0x309 && msr <= 0x30F) return true; // fixed counters / TOPDOWN_SLOTS
++    if (msr == 0x329) return true; // PERF_METRICS
++    if (msr == 0x38D || msr == 0x38F || msr == 0x390 || msr == 0x39C) return true; // PMU global/fixed ctrl
++    if (msr >= 0x391 && msr <= 0x396) return true; // uncore/PEBS ctrl
++    if (msr == 0x3F1 || msr == 0x3F6 || msr == 0x3F7) return true; // PEBS_ENABLE, LOAD_LATENCY, FRONTEND
++    if (msr >= 0x700 && msr <= 0x7FF) return true; // uncore PMU
++    if (msr >= 0xE00 && msr <= 0xEFF) return true; // uncore PMU
++    if (msr == 0xC8D || msr == 0xC8F) return true; // RDT (QM_EVTSEL, PQR_ASSOC)
++    return false;
++}
++
++struct msr_rendezvous_ctx_t {
++    uint32_t cpu_num;
++    uint32_t msr_num;
++    uint64_t value;
++    int32_t status;
++};
++
++struct topo_rendezvous_ctx_t {
++    TopologyEntry* entries;
++    int32_t num_cores;
++};
++
++static void cpuReadMSR(void* pCtx)
++{
++    msr_rendezvous_ctx_t* ctx = (msr_rendezvous_ctx_t*)pCtx;
++    int cpu = cpu_number();
++    if ((int)ctx->cpu_num == cpu)
++    {
++        uint32_t lo = 0, hi = 0;
++        int err = rdmsr_carefully(ctx->msr_num, &lo, &hi);
++        ctx->status = err;
++        if (err == 0)
++        {
++            ctx->value = ((uint64_t)hi << 32) | lo;
++        }
++        else
++        {
++            ctx->value = 0;
++        }
++    }
++}
++
++static void cpuWriteMSR(void* pCtx)
++{
++    msr_rendezvous_ctx_t* ctx = (msr_rendezvous_ctx_t*)pCtx;
++    int cpu = cpu_number();
++    if ((int)ctx->cpu_num == cpu)
++    {
++        if (!isAllowedWriteMSR(ctx->msr_num))
++        {
++            ctx->status = 2;
++            return;
++        }
++        uint32_t p_lo = 0, p_hi = 0;
++        if (rdmsr_carefully(ctx->msr_num, &p_lo, &p_hi) != 0)
++        {
++            ctx->status = 1;
++            return;
++        }
++
++        uint64_t val = ctx->value;
++        if (ctx->msr_num == 0x38F || ctx->msr_num == 0x390 || ctx->msr_num == 0x38D)
++        {
++            PCM_CPUID_INFO cpuid_args;
++            pcm_cpuid(0xA, 0, cpuid_args);
++            uint32_t num_gen = extract_bits_32(cpuid_args.reg.eax, 8, 15);
++            uint32_t num_fixed = extract_bits_32(cpuid_args.reg.edx, 0, 4);
++            uint32_t fixed_bm = cpuid_args.reg.ecx;
++
++            if (ctx->msr_num == 0x38F || ctx->msr_num == 0x390)
++            {
++                uint64_t gen_mask = (num_gen >= 32) ? 0xFFFFFFFFULL : ((1ULL << num_gen) - 1ULL);
++                uint64_t fix_mask = (fixed_bm ? (uint64_t)fixed_bm : ((num_fixed >= 16) ? 0xFFFFULL : ((1ULL << num_fixed) - 1ULL))) << 32;
++                bool has_pm = (rdmsr_carefully(0x329, &p_lo, &p_hi) == 0);
++                uint64_t allowed_bits = gen_mask | fix_mask | (has_pm ? (1ULL << 48) : 0ULL);
++                if (ctx->msr_num == 0x390)
++                {
++                    allowed_bits |= (1ULL << 61) | (1ULL << 62) | (1ULL << 63);
++                }
++                val &= allowed_bits;
++            }
++            else // 0x38D: IA32_CR_FIXED_CTR_CTRL
++            {
++                uint64_t mask = 0;
++                for (uint32_t k = 0; k < 16; ++k)
++                {
++                    bool supported = fixed_bm ? (((fixed_bm >> k) & 1u) != 0) : (k < num_fixed);
++                    if (supported)
++                    {
++                        mask |= (0xFULL << (4u * k));
++                    }
++                }
++                val &= mask;
++            }
++        }
++
++        raw_wrmsr(ctx->msr_num, val);
++        ctx->status = 0;
++    }
++}
++
++static void cpuGetTopoData(void* pCtx)
++{
++    topo_rendezvous_ctx_t* ctx = (topo_rendezvous_ctx_t*)pCtx;
++    const int cpu = cpu_number();
++    if (cpu < 0 || cpu >= ctx->num_cores)
++    {
++        return;
++    }
++
++    TopologyEntry & entry = ctx->entries[cpu];
++    entry = TopologyEntry();
++    entry.os_id = cpu;
++
++    PCM_CPUID_INFO cpuid_args;
++    pcm_cpuid(0, cpuid_args);
++    const uint32 max_cpuid = (uint32)cpuid_args.array[0];
++
++    bool hybrid = false;
++    if (max_cpuid >= 0x7)
++    {
++        pcm_cpuid(7, 0, cpuid_args);
++        hybrid = (cpuid_args.reg.edx & (1u << 15)) != 0;
++    }
++
++    uint32 smtMaskWidth = 0;
++    uint32 coreMaskWidth = 0;
++    uint32 l2CacheMaskShift = 0;
++    uint32 l3CacheMaskShift = 0;
++    initCoreMasks(smtMaskWidth, coreMaskWidth, l2CacheMaskShift, l3CacheMaskShift);
++
++    struct DomainInfo {
++        uint32 type;
++        uint32 levelShift;
++        uint32 nextLevelShift;
++    };
++    DomainInfo domains[8];
++    uint32 num_domains = 0;
++
++    if (max_cpuid >= 0x1F)
++    {
++        uint32 subleaf = 0;
++        uint32 prevNextShift = 0;
++        while (num_domains < 7)
++        {
++            pcm_cpuid(0x1F, subleaf, cpuid_args);
++            uint32 dtype = extract_bits_32(cpuid_args.reg.ecx, 8, 15);
++            if (dtype == TopologyEntry::DomainTypeID::InvalidDomainTypeID)
++            {
++                break;
++            }
++            uint32 nextShift = extract_bits_32(cpuid_args.reg.eax, 0, 4);
++            domains[num_domains].type = dtype;
++            domains[num_domains].levelShift = (num_domains == 0) ? 0 : prevNextShift;
++            domains[num_domains].nextLevelShift = nextShift;
++            prevNextShift = nextShift;
++            ++num_domains;
++            ++subleaf;
++        }
++        if (num_domains > 0)
++        {
++            domains[num_domains].type = TopologyEntry::DomainTypeID::SocketPackageDomain;
++            domains[num_domains].levelShift = prevNextShift;
++            domains[num_domains].nextLevelShift = 32;
++            ++num_domains;
++        }
++    }
++
++    auto findDomain = [&domains, num_domains](uint32 t, DomainInfo & out) -> bool {
++        for (uint32 i = 0; i < num_domains; ++i)
++        {
++            if (domains[i].type == t)
++            {
++                out = domains[i];
++                return true;
++            }
++        }
++        return false;
++    };
++
++    pcm_cpuid(0xb, 0x0, cpuid_args);
++    const uint32 apic_id_0xb = (uint32)cpuid_args.array[3];
++
++    DomainInfo coreDom{}, sockDom{};
++    if (num_domains > 0 && findDomain(TopologyEntry::DomainTypeID::CoreDomain, coreDom)
++        && findDomain(TopologyEntry::DomainTypeID::SocketPackageDomain, sockDom))
++    {
++        pcm_cpuid(0x1F, 0x0, cpuid_args);
++        const uint32 apic_id = (uint32)cpuid_args.array[3];
++
++        auto getID = [&findDomain, apic_id](uint32 t) -> int32 {
++            DomainInfo d{};
++            if (findDomain(t, d) && d.nextLevelShift > d.levelShift)
++            {
++                return (int32)extract_bits_32(apic_id, d.levelShift, d.nextLevelShift - 1);
++            }
++            return 0;
++        };
++
++        entry.tile_id = (int32)extract_bits_32(apic_id_0xb, l2CacheMaskShift, 31);
++        entry.thread_id = getID(TopologyEntry::DomainTypeID::LogicalProcessorDomain);
++        entry.core_id = getID(TopologyEntry::DomainTypeID::CoreDomain);
++        entry.module_id = getID(TopologyEntry::DomainTypeID::ModuleDomain);
++        if (entry.tile_id == 0)
++        {
++            entry.tile_id = getID(TopologyEntry::DomainTypeID::TileDomain);
++        }
++        entry.die_id = getID(TopologyEntry::DomainTypeID::DieDomain);
++        entry.die_grp_id = getID(TopologyEntry::DomainTypeID::DieGrpDomain);
++        entry.socket_id = getID(TopologyEntry::DomainTypeID::SocketPackageDomain);
++        if (sockDom.levelShift > coreDom.levelShift)
++        {
++            entry.socket_unique_core_id = (int32)extract_bits_32(apic_id, coreDom.levelShift, sockDom.levelShift - 1);
++        }
++        else
++        {
++            entry.socket_unique_core_id = entry.core_id;
++        }
++    }
++    else
++    {
++        fillEntry(entry, smtMaskWidth, coreMaskWidth, l2CacheMaskShift, (int)apic_id_0xb);
++    }
++
++    entry.l3_cache_id = (int32)extract_bits_32(apic_id_0xb, l3CacheMaskShift, 31);
++
++    if (hybrid && max_cpuid >= 0x1A)
++    {
++        pcm_cpuid(0x1A, 0x0, cpuid_args);
++        entry.native_cpu_model = (int32)extract_bits_32(cpuid_args.reg.eax, 0, 23);
++        entry.core_type = (TopologyEntry::CoreType)extract_bits_32(cpuid_args.reg.eax, 24, 31);
++    }
++}
++
++OSDefineMetaClassAndStructors(com_intel_driver_PcmMsr, IOService)
++
++#define super IOService
++
++bool PcmMsrDriverClassName::start(IOService* provider)
++{
++    bool success = super::start(provider);
++
++    if (!g_pci_driver) {
++        g_pci_driver = this;
++    }
++
++    if (success) {
++        registerService();
++    }
++
++    return success;
++}
++
++void PcmMsrDriverClassName::stop(IOService* provider)
++{
++    if (g_pci_driver == this) {
++        g_pci_driver = NULL;
++    }
++    super::stop(provider);
++}
++
++int32_t PcmMsrDriverClassName::getNumCores()
++{
++    int32_t ncpus = 0;
++    size_t ncpus_size = sizeof(ncpus);
++    if (sysctlbyname("hw.logicalcpu", &ncpus, &ncpus_size, NULL, 0))
++    {
++        IOLog("%s[%p]::%s() -- sysctl failure retrieving hw.logicalcpu\n",
++              getName(), this, __FUNCTION__);
++        ncpus = 0;
++    }
++
++    return ncpus;
++}
++
++bool PcmMsrDriverClassName::init(OSDictionary *dict)
++{
++    bool result = super::init(dict);
++
++    if (result) {
++        num_cores = getNumCores();
++        pci_lock = IOLockAlloc();
++        if (!pci_lock) {
++            return false;
++        }
++    }
++
++    return result && (num_cores > 0);
++}
++
++void PcmMsrDriverClassName::free()
++{
++    if (pci_lock) {
++        IOLockFree(pci_lock);
++        pci_lock = nullptr;
++    }
++    super::free();
++}
++
++bool PcmMsrDriverClassName::handleOpen(IOService * forClient, IOOptionBits opts, void* args)
++{
++    return true;
++}
++
++bool PcmMsrDriverClassName::handleIsOpen(const IOService* forClient) const
++{
++    return true;
++}
++
++void PcmMsrDriverClassName::handleClose(IOService* forClient, IOOptionBits opts)
++{
++}
++
++IOReturn PcmMsrDriverClassName::readMSR(pcm_msr_data_t* idatas, pcm_msr_data_t* odatas)
++{
++    if (!idatas || !odatas) {
++        return kIOReturnBadArgument;
++    }
++    if ((int32_t)idatas->cpu_num >= num_cores) {
++        IOLog("PcmMsr: Tried to read from a core (%u) >= num_cores (%d).\n", idatas->cpu_num, num_cores);
++        return kIOReturnBadArgument;
++    }
++
++    msr_rendezvous_ctx_t ctx{};
++    ctx.cpu_num = idatas->cpu_num;
++    ctx.msr_num = idatas->msr_num;
++    ctx.value = 0;
++    ctx.status = -1;
++
++    mp_rendezvous_no_intrs(cpuReadMSR, (void*)&ctx);
++
++    if (ctx.status != 0) {
++        PRINT_DEBUG("PcmMsr: rdmsr_carefully failed for cpu=%u msr=0x%x status=%d\n",
++                    ctx.cpu_num, ctx.msr_num, ctx.status);
++        return kIOReturnError;
++    }
++
++    odatas->cpu_num = ctx.cpu_num;
++    odatas->msr_num = ctx.msr_num;
++    odatas->value = ctx.value;
++    return kIOReturnSuccess;
++}
++
++IOReturn PcmMsrDriverClassName::writeMSR(pcm_msr_data_t* idata)
++{
++    if (!idata) {
++        return kIOReturnBadArgument;
++    }
++    if ((int32_t)idata->cpu_num >= num_cores) {
++        IOLog("PcmMsr: Tried to write to a core (%u) >= num_cores (%d).\n", idata->cpu_num, num_cores);
++        return kIOReturnBadArgument;
++    }
++
++    msr_rendezvous_ctx_t ctx{};
++    ctx.cpu_num = idata->cpu_num;
++    ctx.msr_num = idata->msr_num;
++    ctx.value = idata->value;
++    ctx.status = -1;
++
++    mp_rendezvous_no_intrs(cpuWriteMSR, (void*)&ctx);
++
++    if (ctx.status != 0) {
++        PRINT_DEBUG("PcmMsr: wrmsr_carefully failed for cpu=%u msr=0x%x status=%d\n",
++                    ctx.cpu_num, ctx.msr_num, ctx.status);
++        return kIOReturnError;
++    }
++
++    return kIOReturnSuccess;
++}
++
++IOReturn PcmMsrDriverClassName::buildTopology(TopologyEntry* odata, uint32_t input_num_cores)
++{
++    if (!odata || input_num_cores == 0 || num_cores <= 0) {
++        return kIOReturnBadArgument;
++    }
++
++    size_t topologyBufferSize = 0;
++    if (os_mul_overflow(sizeof(TopologyEntry), (size_t)num_cores, &topologyBufferSize))
++    {
++        return kIOReturnBadArgument;
++    }
++
++    TopologyEntry *topologies = (TopologyEntry *)IOMallocZeroData(topologyBufferSize);
++    if (topologies == nullptr)
++    {
++        return kIOReturnNoMemory;
++    }
++
++    topo_rendezvous_ctx_t ctx{ topologies, num_cores };
++    mp_rendezvous_no_intrs(cpuGetTopoData, (void*)&ctx);
++
++    for (int32_t i = 0; i < num_cores && (uint32_t)i < input_num_cores; i++)
++    {
++        odata[i] = topologies[i];
++    }
++
++    IOFreeData(topologies, topologyBufferSize);
++    return kIOReturnSuccess;
++}
++
++IOReturn PcmMsrDriverClassName::getNumInstances(uint32_t* num_insts)
++{
++    *num_insts = num_clients;
++    return kIOReturnSuccess;
++}
++
++IOReturn PcmMsrDriverClassName::incrementNumInstances(uint32_t* num_insts)
++{
++    *num_insts = ++num_clients;
++    return kIOReturnSuccess;
++}
++
++IOReturn PcmMsrDriverClassName::decrementNumInstances(uint32_t* num_insts)
++{
++    if (num_clients > 0) --num_clients;
++    *num_insts = num_clients;
++    return kIOReturnSuccess;
++}
++
++uint32_t PcmMsrDriverClassName::read(uint32_t pci_address)
++{
++    uint32_t value = 0;
++    if (pci_lock) IOLockLock(pci_lock);
++
++    __asm__("\t"
++            "movw $0xCF8,%%dx\n\t"
++            "andb $0xFC,%%al\n\t"
++            "outl %%eax,%%dx\n\t"
++            "movl $0xCFC,%%edx\n\t"
++            "in   %%dx,%%eax\n"
++            : "=a"(value)
++            : "a"(pci_address)
++            : "%edx");
++
++    if (pci_lock) IOLockUnlock(pci_lock);
++    return value;
++}
++
++void PcmMsrDriverClassName::write(uint32_t pci_address, uint32_t value)
++{
++    if (pci_lock) IOLockLock(pci_lock);
++
++    __asm__("\t"
++            "movw $0xCF8,%%dx\n\t"
++            "andb $0xFC,%%al\n\t"
++            "outl %%eax,%%dx\n\t"
++            "movl $0xCFC,%%edx\n\t"
++            "movl %%ebx,%%eax\n\t"
++            "outl %%eax,%%dx\n"
++            :
++            : "a"(pci_address), "b"(value)
++            : "%edx");
++
++    if (pci_lock) IOLockUnlock(pci_lock);
++}
++
++void* PcmMsrDriverClassName::mapMemory(uint64_t address, UInt8 **virtual_address)
++{
++    PRINT_DEBUG("%s[%p]::%s()\n", getName(), this, __FUNCTION__);
++
++    if (address == 0 || !virtual_address) {
++        return NULL;
++    }
++
++    IOMemoryMap        *memory_map        = NULL;
++    IOMemoryDescriptor *memory_descriptor = NULL;
++    #ifndef __clang_analyzer__
++    memory_descriptor = IOMemoryDescriptor::withPhysicalAddress((IOPhysicalAddress64)address,
++                                                                4096,
++                                                                kIODirectionInOut);
++    #endif
++    if (memory_descriptor) {
++        IOReturn ioErr = memory_descriptor->prepare(kIODirectionInOut);
++        if (ioErr == kIOReturnSuccess) {
++            memory_map = memory_descriptor->map();
++            if (memory_map) {
++                *virtual_address = (UInt8*)memory_map->getVirtualAddress();
++            } else {
++                IOLog("%s[%p]::%s() -- IOMemoryDescriptor::map() failure\n", getName(), this, __FUNCTION__);
++            }
++        }
++        else {
++            IOLog("%s[%p]::%s() -- IOMemoryDescriptor::prepare() failure\n", getName(), this, __FUNCTION__);
++        }
++        if (!memory_map)
++        {
++            memory_descriptor->complete();
++            memory_descriptor->release();
++        }
++    } else {
++        IOLog("%s[%p]::%s() -- IOMemoryDescriptor::withPhysicalAddress() failure\n", getName(), this, __FUNCTION__);
++    }
++
++    return (void*)memory_map;
++}
++
++void PcmMsrDriverClassName::unmapMemory(void *memory_map)
++{
++    PRINT_DEBUG("%s[%p]::%s()\n", getName(), this, __FUNCTION__);
++
++    IOMemoryMap *m_map = (IOMemoryMap*)memory_map;
++
++    if (m_map) {
++        IOMemoryDescriptor *desc = m_map->getMemoryDescriptor();
++        m_map->unmap();
++        m_map->release();
++        if (desc) {
++            desc->complete();
++            #ifndef __clang_analyzer__
++            desc->release();
++            #endif
++        }
++    }
++}
+diff --git a/src/MacMSRDriver/PcmMsr/PcmMsr.h b/src/MacMSRDriver/PcmMsr/PcmMsr.h
+new file mode 100644
+index 0000000..faecd9e
+--- /dev/null
++++ b/src/MacMSRDriver/PcmMsr/PcmMsr.h
+@@ -0,0 +1,49 @@
++// SPDX-License-Identifier: BSD-3-Clause
++// Copyright (c) 2012, Intel Corporation
++// written by Austen Ott
++//
++#include <IOKit/IOService.h>
++#include <IOKit/IOLocks.h>
++#include "UserKernelShared.h"
++
++class PcmMsrDriverClassName : public IOService
++{
++    OSDeclareDefaultStructors(com_intel_driver_PcmMsr)
++public:
++    // IOService methods
++    virtual bool start(IOService* provider) override;
++    virtual void stop(IOService* provider) override;
++
++    virtual IOReturn writeMSR(pcm_msr_data_t* data);
++    virtual IOReturn readMSR(pcm_msr_data_t* idata, pcm_msr_data_t* odata);
++    virtual IOReturn buildTopology(TopologyEntry* odata, uint32_t input_num_cores);
++    virtual bool init(OSDictionary *dict) override;
++    virtual void free(void) override;
++    virtual bool handleOpen(IOService* forClient, IOOptionBits opts, void* args) override;
++    virtual bool handleIsOpen(const IOService* forClient) const override;
++    virtual void handleClose(IOService* forClient, IOOptionBits opts) override;
++
++    virtual int32_t getNumCores();
++
++    virtual IOReturn incrementNumInstances(uint32_t* num_instances);
++    virtual IOReturn decrementNumInstances(uint32_t* num_instances);
++    virtual IOReturn getNumInstances(uint32_t* num_instances);
++
++    // PCI & MMIO methods
++    uint32_t read(uint32_t pci_address);
++    void write(uint32_t pci_address, uint32_t value);
++    void* mapMemory(uint64_t address, UInt8 **virtual_address);
++    void unmapMemory(void* memory_map);
++
++private:
++    uint32_t num_clients = 0;
++    int32_t num_cores = 0;
++    IOLock* pci_lock = nullptr;
++};
++
++#ifdef DEBUG
++#define _DEBUG 1
++#else
++#define _DEBUG 0
++#endif
++#define PRINT_DEBUG if (_DEBUG) IOLog
+diff --git a/src/MacMSRDriver/PcmMsr/PcmMsrClient.cpp b/src/MacMSRDriver/PcmMsr/PcmMsrClient.cpp
+new file mode 100644
+index 0000000..44c70e4
+--- /dev/null
++++ b/src/MacMSRDriver/PcmMsr/PcmMsrClient.cpp
+@@ -0,0 +1,427 @@
++// SPDX-License-Identifier: BSD-3-Clause
++// Copyright (c) 2012, Intel Corporation
++// written by Austen Ott
++//
++#include <IOKit/IOLib.h>
++#include <IOKit/IOKitKeys.h>
++#include <libkern/OSByteOrder.h>
++#include "PcmMsrClient.h"
++
++#define super IOUserClient
++
++OSDefineMetaClassAndStructors(com_intel_driver_PcmMsrClient, IOUserClient)
++
++const IOExternalMethodDispatch PcmMsrClientClassName::sMethods[kNumberOfMethods] = {
++    { (IOExternalMethodAction) &PcmMsrClientClassName::sOpenDriver, 0, 0, 0, 0 },
++    { (IOExternalMethodAction) &PcmMsrClientClassName::sCloseDriver, 0, 0, 0, 0 },
++    { (IOExternalMethodAction) &PcmMsrClientClassName::sReadMSR, 0, kIOUCVariableStructureSize, 0, kIOUCVariableStructureSize },
++    { (IOExternalMethodAction) &PcmMsrClientClassName::sWriteMSR, 0, kIOUCVariableStructureSize, 0, 0 },
++    { (IOExternalMethodAction) &PcmMsrClientClassName::sBuildTopology, 0, 0, 0, kIOUCVariableStructureSize },
++    { (IOExternalMethodAction) &PcmMsrClientClassName::sGetNumInstances, 0, 0, 1, 0 },
++    { (IOExternalMethodAction) &PcmMsrClientClassName::sIncrementNumInstances, 0, 0, 1, 0 },
++    { (IOExternalMethodAction) &PcmMsrClientClassName::sDecrementNumInstances, 0, 0, 1, 0 },
++    { (IOExternalMethodAction) &PcmMsrClientClassName::sRead, 1, 0, 1, 0 },
++    { (IOExternalMethodAction) &PcmMsrClientClassName::sWrite, 2, 0, 0, 0 },
++    { (IOExternalMethodAction) &PcmMsrClientClassName::sMapMemory, 1, 0, 2, 0 },
++    { (IOExternalMethodAction) &PcmMsrClientClassName::sUnmapMemory, 1, 0, 0, 0 },
++    { (IOExternalMethodAction) &PcmMsrClientClassName::sReadMemory, 1, 0, 1, 0 }
++};
++
++IOReturn PcmMsrClientClassName::externalMethod(uint32_t selector, IOExternalMethodArguments* args, IOExternalMethodDispatch* dispatch, OSObject* target, void* reference)
++{
++    if (selector < (uint32_t)kNumberOfMethods) {
++        dispatch = (IOExternalMethodDispatch *)&sMethods[selector];
++        if (!target) {
++            target = this;
++        }
++    }
++
++    return super::externalMethod(selector, args, dispatch, target, reference);
++}
++
++bool PcmMsrClientClassName::initWithTask(task_t owningTask, void *securityToken, UInt32 type, OSDictionary *properties)
++{
++    if (!IOUserClient::initWithTask(owningTask, securityToken, type, properties)) {
++        return false;
++    }
++
++    sSecurityToken = securityToken;
++    mapLock = IOLockAlloc();
++    if (!mapLock) {
++        return false;
++    }
++    for (uint32_t i = 0; i < kMaxClientMaps; ++i) {
++        maps[i] = { nullptr, 0, 0 };
++    }
++    return true;
++}
++
++void PcmMsrClientClassName::free(void)
++{
++    unmapAllClientMappings();
++    if (mapLock) {
++        IOLockFree(mapLock);
++        mapLock = nullptr;
++    }
++    super::free();
++}
++
++bool PcmMsrClientClassName::start(IOService* provider)
++{
++    bool result = false;
++
++    if (clientHasPrivilege(sSecurityToken, kIOClientPrivilegeAdministrator) != kIOReturnSuccess)
++        return false;
++
++    fProvider = OSDynamicCast(PcmMsrDriverClassName, provider);
++
++    if (fProvider != NULL) {
++        result = super::start(provider);
++    }
++    else {
++        IOLog("PcmMsrClientClassName::start failed.\n");
++    }
++
++    return result;
++}
++
++IOReturn PcmMsrClientClassName::clientClose(void)
++{
++    closeUserClient();
++
++    if (!terminate()) {
++        IOLog("PcmMsrClientClassName::clientClose failed.\n");
++    }
++
++    return kIOReturnSuccess;
++}
++
++bool PcmMsrClientClassName::didTerminate(IOService* provider, IOOptionBits options, bool* defer)
++{
++    closeUserClient();
++    *defer = false;
++
++    return super::didTerminate(provider, options, defer);
++}
++
++IOReturn PcmMsrClientClassName::sOpenDriver(PcmMsrClientClassName* target, void* reference, IOExternalMethodArguments* arguments)
++{
++    return target->openUserClient();
++}
++
++IOReturn PcmMsrClientClassName::openUserClient(void)
++{
++    IOReturn result = kIOReturnSuccess;
++
++    if (fProvider == NULL || isInactive()) {
++        result = kIOReturnNotAttached;
++        IOLog("%s::%s returned kIOReturnNotAttached.\n", getName(), __FUNCTION__);
++    } else if (!fProvider->open(this)) {
++        result = kIOReturnExclusiveAccess;
++        IOLog("%s::%s returned kIOReturnExclusiveAccess.\n", getName(), __FUNCTION__);
++    }
++
++    return result;
++}
++
++IOReturn PcmMsrClientClassName::checkActiveAndOpened(const char* memberFunction)
++{
++    if (fProvider == NULL || isInactive()) {
++        IOLog("%s::%s returned kIOReturnNotAttached.\n", getName(), memberFunction);
++        return (IOReturn)kIOReturnNotAttached;
++    } else if (!fProvider->isOpen(this)) {
++        IOLog("%s::%s returned kIOReturnNotOpen.\n", getName(), memberFunction);
++        return (IOReturn)kIOReturnNotOpen;
++    }
++    return kIOReturnSuccess;
++}
++
++void PcmMsrClientClassName::unmapAllClientMappings()
++{
++    if (!mapLock) return;
++
++    IOLockLock(mapLock);
++    for (uint32_t i = 0; i < kMaxClientMaps; ++i) {
++        if (maps[i].mapObj != nullptr && fProvider != nullptr) {
++            fProvider->unmapMemory(maps[i].mapObj);
++        }
++        maps[i] = { nullptr, 0, 0 };
++    }
++    IOLockUnlock(mapLock);
++}
++
++IOReturn PcmMsrClientClassName::sCloseDriver(PcmMsrClientClassName* target, void* reference, IOExternalMethodArguments* arguments)
++{
++    return target->closeUserClient();
++}
++
++IOReturn PcmMsrClientClassName::closeUserClient(void)
++{
++    unmapAllClientMappings();
++    IOReturn result = checkActiveAndOpened(__FUNCTION__);
++
++    if (result == kIOReturnSuccess)
++        fProvider->close(this);
++
++    return result;
++}
++
++IOReturn PcmMsrClientClassName::sReadMSR(PcmMsrClientClassName* target, void* reference, IOExternalMethodArguments* arguments)
++{
++    if (!arguments || !arguments->structureInput || !arguments->structureOutput ||
++        arguments->structureInputSize < sizeof(pcm_msr_data_t) ||
++        arguments->structureOutputSize < sizeof(pcm_msr_data_t)) {
++        return kIOReturnBadArgument;
++    }
++    return target->readMSR((pcm_msr_data_t*)arguments->structureInput, (pcm_msr_data_t*)arguments->structureOutput);
++}
++
++IOReturn PcmMsrClientClassName::readMSR(pcm_msr_data_t* idata, pcm_msr_data_t* odata)
++{
++    IOReturn result = checkActiveAndOpened(__FUNCTION__);
++
++    if (result == kIOReturnSuccess)
++        result = fProvider->readMSR(idata, odata);
++
++    return result;
++}
++
++IOReturn PcmMsrClientClassName::sWriteMSR(PcmMsrClientClassName* target, void* reference, IOExternalMethodArguments* arguments)
++{
++    if (!arguments || !arguments->structureInput ||
++        arguments->structureInputSize < sizeof(pcm_msr_data_t)) {
++        return kIOReturnBadArgument;
++    }
++    return target->writeMSR((pcm_msr_data_t*)arguments->structureInput);
++}
++
++IOReturn PcmMsrClientClassName::writeMSR(pcm_msr_data_t* data)
++{
++    IOReturn result = checkActiveAndOpened(__FUNCTION__);
++
++    if (result == kIOReturnSuccess)
++        result = fProvider->writeMSR(data);
++
++    return result;
++}
++
++IOReturn PcmMsrClientClassName::sBuildTopology(PcmMsrClientClassName* target, void* reference, IOExternalMethodArguments* args)
++{
++    if (!args || !args->structureOutput || args->structureOutputSize < sizeof(TopologyEntry)) {
++        return kIOReturnBadArgument;
++    }
++    return target->buildTopology((TopologyEntry*)args->structureOutput, args->structureOutputSize);
++}
++
++IOReturn PcmMsrClientClassName::buildTopology(TopologyEntry* data, size_t output_size)
++{
++    uint32_t num_cores = (uint32_t)(output_size / sizeof(TopologyEntry));
++    IOReturn result = checkActiveAndOpened(__FUNCTION__);
++
++    if (result == kIOReturnSuccess)
++        result = fProvider->buildTopology(data, num_cores);
++
++    return result;
++}
++
++IOReturn PcmMsrClientClassName::sGetNumInstances(PcmMsrClientClassName* target, void* reference, IOExternalMethodArguments* args)
++{
++    if (!args || args->scalarOutputCount < 1) return kIOReturnBadArgument;
++    return target->getNumInstances((uint32_t*)&args->scalarOutput[0]);
++}
++
++IOReturn PcmMsrClientClassName::getNumInstances(uint32_t* num_insts)
++{
++    return fProvider->getNumInstances(num_insts);
++}
++
++IOReturn PcmMsrClientClassName::sIncrementNumInstances(PcmMsrClientClassName* target, void* reference, IOExternalMethodArguments* args)
++{
++    if (!args || args->scalarOutputCount < 1) return kIOReturnBadArgument;
++    return target->incrementNumInstances((uint32_t*)&args->scalarOutput[0]);
++}
++
++IOReturn PcmMsrClientClassName::incrementNumInstances(uint32_t* num_insts)
++{
++    return fProvider->incrementNumInstances(num_insts);
++}
++
++IOReturn PcmMsrClientClassName::sDecrementNumInstances(PcmMsrClientClassName* target, void* reference, IOExternalMethodArguments* args)
++{
++    if (!args || args->scalarOutputCount < 1) return kIOReturnBadArgument;
++    return target->decrementNumInstances((uint32_t*)&args->scalarOutput[0]);
++}
++
++IOReturn PcmMsrClientClassName::decrementNumInstances(uint32_t* num_insts)
++{
++    return fProvider->decrementNumInstances(num_insts);
++}
++
++// read32
++IOReturn PcmMsrClientClassName::sRead(PcmMsrClientClassName* target, void* reference, IOExternalMethodArguments* arguments)
++{
++    return target->read(arguments->scalarInput, arguments->scalarInputCount, arguments->scalarOutput, arguments->scalarOutputCount);
++}
++
++IOReturn PcmMsrClientClassName::read(const uint64_t* input, uint32_t inputSize, uint64_t* output, uint32_t outputSize)
++{
++    PRINT_DEBUG("%s[%p]::%s()\n", getName(), this, __FUNCTION__);
++
++    if (inputSize != 1 || outputSize < 1 || !fProvider) {
++        return kIOReturnBadArgument;
++    }
++
++    uint32_t addr = (uint32_t)input[0];
++    output[0] = fProvider->read(addr);
++    PRINT_DEBUG("addr: %x val: %llx\n", addr, output[0]);
++
++    return kIOReturnSuccess;
++}
++
++// write32
++IOReturn PcmMsrClientClassName::sWrite(PcmMsrClientClassName* target, void* reference, IOExternalMethodArguments* arguments)
++{
++    return target->write(arguments->scalarInput, arguments->scalarInputCount);
++}
++
++IOReturn PcmMsrClientClassName::write(const uint64_t* input, uint32_t inputSize)
++{
++    PRINT_DEBUG("%s[%p]::%s()\n", getName(), this, __FUNCTION__);
++
++    if (inputSize != 2 || !fProvider) {
++        return kIOReturnBadArgument;
++    }
++
++    uint32_t addr = (uint32_t)input[0];
++    uint32_t val  = (uint32_t)input[1];
++    fProvider->write(addr, val);
++
++    return kIOReturnSuccess;
++}
++
++// mapMemory
++IOReturn PcmMsrClientClassName::sMapMemory(PcmMsrClientClassName* target, void* reference, IOExternalMethodArguments* arguments)
++{
++    return target->mapMemory(arguments->scalarInput, arguments->scalarInputCount, arguments->scalarOutput, arguments->scalarOutputCount);
++}
++
++IOReturn PcmMsrClientClassName::mapMemory(const uint64_t* input, uint32_t inputSize, uint64_t* output, uint32_t outputSize)
++{
++    PRINT_DEBUG("%s[%p]::%s()\n", getName(), this, __FUNCTION__);
++
++    if (inputSize != 1 || outputSize < 2 || !fProvider || !mapLock) {
++        return kIOReturnBadArgument;
++    }
++
++    uint64_t address = input[0];
++    if (address == 0) {
++        return kIOReturnBadArgument;
++    }
++
++    IOLockLock(mapLock);
++    int32_t freeSlot = -1;
++    for (uint32_t i = 0; i < kMaxClientMaps; ++i) {
++        if (maps[i].mapObj == nullptr) {
++            freeSlot = (int32_t)i;
++            break;
++        }
++    }
++    if (freeSlot < 0) {
++        IOLockUnlock(mapLock);
++        return kIOReturnNoResources;
++    }
++
++    uint8_t* virtual_address = NULL;
++    void* memory_map = fProvider->mapMemory(address, &virtual_address);
++    if (!memory_map || !virtual_address) {
++        if (memory_map) {
++            fProvider->unmapMemory(memory_map);
++        }
++        IOLockUnlock(mapLock);
++        return kIOReturnNoMemory;
++    }
++
++    maps[freeSlot] = { memory_map, (uint64_t)virtual_address, 4096 };
++    IOLockUnlock(mapLock);
++
++    output[0] = (uint64_t)memory_map;
++    output[1] = (uint64_t)virtual_address;
++    return kIOReturnSuccess;
++}
++
++// unmapMemory
++IOReturn PcmMsrClientClassName::sUnmapMemory(PcmMsrClientClassName* target, void* reference, IOExternalMethodArguments* arguments)
++{
++    return target->unmapMemory(arguments->scalarInput, arguments->scalarInputCount);
++}
++
++IOReturn PcmMsrClientClassName::unmapMemory(const uint64_t* input, uint32_t inputSize)
++{
++    PRINT_DEBUG("%s[%p]::%s()\n", getName(), this, __FUNCTION__);
++
++    if (inputSize != 1 || !fProvider || !mapLock) {
++        return kIOReturnBadArgument;
++    }
++
++    void* memory_map = (void*)input[0];
++    if (!memory_map) {
++        return kIOReturnBadArgument;
++    }
++
++    IOLockLock(mapLock);
++    bool found = false;
++    for (uint32_t i = 0; i < kMaxClientMaps; ++i) {
++        if (maps[i].mapObj == memory_map) {
++            fProvider->unmapMemory(memory_map);
++            maps[i] = { nullptr, 0, 0 };
++            found = true;
++            break;
++        }
++    }
++    IOLockUnlock(mapLock);
++
++    return found ? kIOReturnSuccess : kIOReturnBadArgument;
++}
++
++// readMemory
++IOReturn PcmMsrClientClassName::sReadMemory(PcmMsrClientClassName* target, void* reference, IOExternalMethodArguments* arguments)
++{
++    return target->readMemory(arguments->scalarInput, arguments->scalarInputCount, arguments->scalarOutput, arguments->scalarOutputCount);
++}
++
++IOReturn PcmMsrClientClassName::readMemory(const uint64_t* input, uint32_t inputSize, uint64_t* output, uint32_t outputSize)
++{
++    PRINT_DEBUG("%s[%p]::%s()\n", getName(), this, __FUNCTION__);
++
++    if (inputSize != 1 || outputSize < 1 || !fProvider || !mapLock) {
++        return kIOReturnBadArgument;
++    }
++
++    uint64_t address = input[0];
++    if (address == 0) {
++        return kIOReturnBadArgument;
++    }
++
++    IOLockLock(mapLock);
++    bool valid = false;
++    for (uint32_t i = 0; i < kMaxClientMaps; ++i) {
++        if (maps[i].mapObj != nullptr &&
++            address >= maps[i].virtStart &&
++            address <= maps[i].virtStart + maps[i].length - sizeof(uint32_t)) {
++            valid = true;
++            break;
++        }
++    }
++    uint32_t val = 0;
++    if (valid) {
++        val = *(volatile uint32_t*)address;
++    }
++    IOLockUnlock(mapLock);
++
++    if (!valid) {
++        return kIOReturnBadArgument;
++    }
++
++    output[0] = (uint64_t)val;
++    return kIOReturnSuccess;
++}
+diff --git a/src/MacMSRDriver/PcmMsr/PcmMsrClient.h b/src/MacMSRDriver/PcmMsr/PcmMsrClient.h
+new file mode 100644
+index 0000000..9b7fe37
+--- /dev/null
++++ b/src/MacMSRDriver/PcmMsr/PcmMsrClient.h
+@@ -0,0 +1,89 @@
++// SPDX-License-Identifier: BSD-3-Clause
++// Copyright (c) 2012, Intel Corporation
++// written by Austen Ott
++//
++#include <IOKit/IOService.h>
++#include <IOKit/IOUserClient.h>
++#include <IOKit/IOLocks.h>
++#include "PcmMsr.h"
++
++#define PcmMsrClientClassName com_intel_driver_PcmMsrClient
++
++struct ClientMapEntry {
++    void* mapObj;
++    uint64_t virtStart;
++    uint64_t length;
++};
++
++class PcmMsrClientClassName : public IOUserClient
++{
++    OSDeclareDefaultStructors(com_intel_driver_PcmMsrClient)
++
++protected:
++    static constexpr uint32_t kMaxClientMaps = 32;
++
++    PcmMsrDriverClassName*                  fProvider = nullptr;
++    void*                                   sSecurityToken = nullptr;
++    IOLock*                                 mapLock = nullptr;
++    ClientMapEntry                          maps[kMaxClientMaps]{};
++    static const IOExternalMethodDispatch   sMethods[kNumberOfMethods];
++
++    void unmapAllClientMappings();
++
++public:
++    virtual bool initWithTask(task_t owningTask, void *securityToken, UInt32 type, OSDictionary *properties) override;
++    virtual bool start(IOService *provider) override;
++    virtual void free(void) override;
++
++    virtual IOReturn clientClose(void) override;
++
++    virtual bool didTerminate(IOService* provider, IOOptionBits opts, bool* defer) override;
++
++protected:
++    IOReturn checkActiveAndOpened(const char* memberFunction);
++
++    virtual IOReturn externalMethod(uint32_t selector,
++                                    IOExternalMethodArguments* arguments,
++                                    IOExternalMethodDispatch* dispatch,
++                                    OSObject* target, void* reference) override;
++
++    static IOReturn sOpenDriver(PcmMsrClientClassName* target, void* reference, IOExternalMethodArguments* args);
++    virtual IOReturn openUserClient(void);
++
++    static IOReturn sCloseDriver(PcmMsrClientClassName* target, void* reference, IOExternalMethodArguments* args);
++    virtual IOReturn closeUserClient(void);
++
++    static IOReturn sReadMSR(PcmMsrClientClassName* target, void* reference, IOExternalMethodArguments* args);
++    virtual IOReturn readMSR(pcm_msr_data_t* idata, pcm_msr_data_t* odata);
++
++    static IOReturn sWriteMSR(PcmMsrClientClassName* target, void* reference, IOExternalMethodArguments* args);
++    virtual IOReturn writeMSR(pcm_msr_data_t* data);
++
++    static IOReturn sBuildTopology(PcmMsrClientClassName* target, void* reference, IOExternalMethodArguments* args);
++    virtual IOReturn buildTopology(TopologyEntry* data, size_t output_size);
++
++    static IOReturn sGetNumInstances(PcmMsrClientClassName* target, void* reference, IOExternalMethodArguments* args);
++    virtual IOReturn getNumInstances(uint32_t* num_insts);
++
++    static IOReturn sIncrementNumInstances(PcmMsrClientClassName* target, void* reference, IOExternalMethodArguments* args);
++    virtual IOReturn incrementNumInstances(uint32_t* num_insts);
++
++    static IOReturn sDecrementNumInstances(PcmMsrClientClassName* target, void* reference, IOExternalMethodArguments* args);
++    virtual IOReturn decrementNumInstances(uint32_t* num_insts);
++
++    // PCI & MMIO functions
++    static IOReturn sRead(PcmMsrClientClassName* target, void* reference, IOExternalMethodArguments* arguments);
++    virtual IOReturn read(const uint64_t* input, uint32_t inputSize, uint64_t* output, uint32_t outputSize);
++
++    static IOReturn sWrite(PcmMsrClientClassName* target, void* reference, IOExternalMethodArguments* arguments);
++    virtual IOReturn write(const uint64_t* input, uint32_t inputSize);
++
++    static IOReturn sMapMemory(PcmMsrClientClassName* target, void* reference, IOExternalMethodArguments* arguments);
++    virtual IOReturn mapMemory(const uint64_t* input, uint32_t inputSize, uint64_t* output, uint32_t outputSize);
++
++    static IOReturn sUnmapMemory(PcmMsrClientClassName* target, void* reference, IOExternalMethodArguments* arguments);
++    virtual IOReturn unmapMemory(const uint64_t* input, uint32_t inputSize);
++
++    static IOReturn sReadMemory(PcmMsrClientClassName* target, void* reference, IOExternalMethodArguments* arguments);
++    virtual IOReturn readMemory(const uint64_t* input, uint32_t inputSize, uint64_t* output, uint32_t outputSize);
++};
+diff --git a/src/MacMSRDriver/PcmMsr/PcmMsrDriver_info.c b/src/MacMSRDriver/PcmMsr/PcmMsrDriver_info.c
+new file mode 100644
+index 0000000..eff898e
+--- /dev/null
++++ b/src/MacMSRDriver/PcmMsr/PcmMsrDriver_info.c
+@@ -0,0 +1,9 @@
++#include <mach/mach_types.h>
++
++extern kern_return_t _start(kmod_info_t *ki, void *data);
++extern kern_return_t _stop(kmod_info_t *ki, void *data);
++
++__attribute__((visibility("default"))) KMOD_EXPLICIT_DECL(com.intel.driver.PcmMsr, "2.0.0", _start, _stop)
++__private_extern__ kmod_start_func_t *_realmain = 0;
++__private_extern__ kmod_stop_func_t *_antimain = 0;
++__private_extern__ int _kext_apple_cc = __APPLE_CC__ ;
+diff --git a/src/MacMSRDriver/PcmMsr/UserKernelShared.h b/src/MacMSRDriver/PcmMsr/UserKernelShared.h
+new file mode 100644
+index 0000000..577b71d
+--- /dev/null
++++ b/src/MacMSRDriver/PcmMsr/UserKernelShared.h
+@@ -0,0 +1,53 @@
++// SPDX-License-Identifier: BSD-3-Clause
++// Copyright (c) 2012, Intel Corporation
++// written by Austen Ott
++//
++#define PcmMsrDriverClassName com_intel_driver_PcmMsr
++#define kPcmMsrDriverClassName "com_intel_driver_PcmMsr"
++
++#ifndef PCM_USER_KERNEL_SHARED_H
++#define PCM_USER_KERNEL_SHARED_H
++
++#define PCM_API
++
++// kIOMainPortDefault is not supported before macOS Monterey
++#if (MAC_OS_X_VERSION_MAX_ALLOWED < 120000)
++    #define kIOMainPortDefault kIOMasterPortDefault
++#endif
++
++#include <stdint.h>
++#include "../../topologyentry.h"
++
++using namespace pcm;
++
++typedef struct {
++    uint64_t value;
++    uint32_t cpu_num;
++    uint32_t msr_num;
++} pcm_msr_data_t;
++
++typedef struct {
++    uint64_t value;
++    uint32_t msr_num;
++    bool mask;
++    char padding[115];
++} k_pcm_msr_data_t;
++
++enum {
++    kOpenDriver,
++    kCloseDriver,
++    kReadMSR,
++    kWriteMSR,
++    kBuildTopology,
++    kGetNumInstances,
++    kIncrementNumInstances,
++    kDecrementNumInstances,
++    // PCI functions
++    kRead,
++    kWrite,
++    kMapMemory,
++    kUnmapMemory,
++    kReadMemory,
++    kNumberOfMethods
++};
++#endif
+diff --git a/src/cpucounters.cpp b/src/cpucounters.cpp
+index 943bfa0..58d4f48 100644
+--- a/src/cpucounters.cpp
++++ b/src/cpucounters.cpp
+@@ -1424,6 +1424,8 @@ bool PCM::initMSR()
+ #elif defined(__FreeBSD__) || defined(__DragonFly__)
+         std::cerr << "Ensure cpuctl module is loaded and that you have read and write\n";
+         std::cerr << "permissions for /dev/cpuctl* devices (the 'chown' command can help).\n";
++#elif defined(__APPLE__)
++        std::cerr << "Ensure PcmMsrDriver.kext is loaded and execute pcm as root (sudo).\n";
+ #endif
+         return false;
+     }
+@@ -10346,7 +10348,7 @@ void ServerUncorePMUs::cleanupMemTest(const ServerUncorePMUs::MemTestParam & par
+         munmap(b, memBufferBlockSize);
+ #elif defined(_MSC_VER)
+         VirtualFree(b, memBufferBlockSize, MEM_RELEASE);
+-#elif defined(__FreeBSD__)
++#elif defined(__FreeBSD__) || defined(__APPLE__)
+         (void) b;                  // avoid the unused variable warning
+         (void) memBufferBlockSize; // avoid the unused variable warning
+ #else
+diff --git a/src/cputopology.cpp b/src/cputopology.cpp
+index bceab8a..4bbe90e 100644
+--- a/src/cputopology.cpp
++++ b/src/cputopology.cpp
+@@ -9,6 +9,12 @@
+ #include "utils.h"
+ #include "debug.h"
+ 
++#ifdef __APPLE__
++#include <sys/types.h>
++#include <sys/sysctl.h>
++#include "msr.h"
++#endif
++
+ #if defined (__FreeBSD__) || defined(__DragonFly__)
+ #include <sys/param.h>
+ #include <sys/module.h>
+@@ -75,6 +81,7 @@ bool CPUTopology::discover()
+ 
+ bool CPUTopology::discover(const uint32 max_cpuid, const bool hybrid)
+ {
++#ifndef __APPLE__
+     PCM_CPUID_INFO cpuid_args;
+     uint32 smtMaskWidth = 0;
+     uint32 coreMaskWidth = 0;
+@@ -231,6 +238,10 @@ bool CPUTopology::discover(const uint32 max_cpuid, const bool hybrid)
+         entry.core_type = (TopologyEntry::CoreType) extract_bits_32(cpuid_args.reg.eax, 24, 31);
+         return true;
+     };
++#else
++    (void)max_cpuid;
++    (void)hybrid;
++#endif // ifndef __APPLE__
+ 
+ #ifdef _MSC_VER
+ // version for Windows 7 and later version
+@@ -304,9 +315,8 @@ bool CPUTopology::discover(const uint32 max_cpuid, const bool hybrid)
+ #else
+     // for Linux, FreeBSD and DragonFlyBSD
+ 
+-    TopologyEntry entry;
+-
+ #ifdef __linux__
++    TopologyEntry entry;
+     num_cores = readMaxFromSysFS("/sys/devices/system/cpu/present");
+     if(num_cores == -1)
+     {
+@@ -356,6 +366,7 @@ bool CPUTopology::discover(const uint32 max_cpuid, const bool hybrid)
+     fclose(f_cpuinfo);
+ 
+ #elif defined(__FreeBSD__) || defined(__DragonFly__)
++    TopologyEntry entry;
+ 
+     size_t size = sizeof(num_cores);
+ 
+@@ -386,6 +397,30 @@ bool CPUTopology::discover(const uint32 max_cpuid, const bool hybrid)
+         socketIdMap[entry.socket_id] = 0;
+     }
+ 
++#elif defined(__APPLE__)
++
++    int32 ncpus = 0;
++    size_t size = sizeof(ncpus);
++    if (0 != sysctlbyname("hw.logicalcpu", &ncpus, &size, NULL, 0) || ncpus <= 0)
++    {
++        std::cerr << "Unable to get hw.logicalcpu from sysctl.\n";
++        return false;
++    }
++    num_cores = ncpus;
++    num_online_cores = num_cores;
++
++    MsrHandle msr0(0);
++    topology.resize(num_cores);
++    if (msr0.buildTopology((uint32)num_cores, topology.data()) != 0)
++    {
++        std::cerr << "Unable to build CPU topology via PcmMsrDriver.\n";
++        return false;
++    }
++    for (int32 i = 0; i < num_cores; ++i)
++    {
++        socketIdMap[topology[i].socket_id] = 0;
++    }
++
+ #endif
+ 
+ #endif //end of ifdef _MSC_VER
+diff --git a/src/mmio.cpp b/src/mmio.cpp
+index db11c27..ef7a3b6 100644
+--- a/src/mmio.cpp
++++ b/src/mmio.cpp
+@@ -177,6 +177,76 @@ OwnMMIORange::~OwnMMIORange()
+     CloseHandle(hDriver);
+ }
+ 
++#elif defined(__APPLE__)
++
++#include "MacMSRDriver/PCIDriverInterface.h"
++
++MMIORange::MMIORange(const uint64 physical_address, const uint64 size_, const bool, const bool silent_, const int core_) :
++    mmapAddr(NULL),
++    size(size_),
++    silent(silent_),
++    core(core_)
++{
++    if (core_ >= 0)
++    {
++        throw std::runtime_error("MMIORange on macOS does not support core affinity");
++    }
++    if (size > 4096)
++    {
++        if (!silent)
++        {
++            std::cerr << "PCM Error: the driver does not support mapping of regions > 4KB\n";
++        }
++        throw std::runtime_error("MMIORange on macOS does not support mapping > 4KB");
++    }
++    if (physical_address) {
++        if (PCIDriver_mapMemory((uint64_t)physical_address, (uint8_t **)&mmapAddr) != 0 || !mmapAddr)
++        {
++            mmapAddr = NULL;
++            throw std::runtime_error("PCIDriver_mapMemory failed");
++        }
++    }
++}
++
++uint32 MMIORange::read32(uint64 offset)
++{
++    warnAlignment<4>("MMIORange::read32", silent, offset);
++    if (!mmapAddr) throw std::runtime_error("MMIORange::read32 on unmapped region");
++    uint32 val = 0;
++    if (PCIDriver_readMemory32((uint8_t *)mmapAddr + offset, &val) != 0)
++    {
++        throw std::runtime_error("PCIDriver_readMemory32 failed");
++    }
++    return val;
++}
++
++uint64 MMIORange::read64(uint64 offset)
++{
++    warnAlignment<8>("MMIORange::read64", silent, offset);
++    if (!mmapAddr) throw std::runtime_error("MMIORange::read64 on unmapped region");
++    uint64 val = 0;
++    if (PCIDriver_readMemory64((uint8_t *)mmapAddr + offset, &val) != 0)
++    {
++        throw std::runtime_error("PCIDriver_readMemory64 failed");
++    }
++    return val;
++}
++
++void MMIORange::write32(uint64, uint32)
++{
++    std::cerr << "PCM Error: the driver does not support writing to MMIORange\n";
++}
++
++void MMIORange::write64(uint64, uint64)
++{
++    std::cerr << "PCM Error: the driver does not support writing to MMIORange\n";
++}
++
++MMIORange::~MMIORange()
++{
++    if (mmapAddr) PCIDriver_unmapMemory((uint8_t *)mmapAddr);
++}
++
+ #elif defined(__linux__) || defined(__FreeBSD__) || defined(__DragonFly__)
+ 
+ MMIORange::MMIORange(const uint64 baseAddr_, const uint64 size_, const bool readonly_, const bool silent_, const int core_) :
+diff --git a/src/mmio.h b/src/mmio.h
+index 7853f92..d2c1028 100644
+--- a/src/mmio.h
++++ b/src/mmio.h
+@@ -160,14 +160,18 @@ public:
+     }
+ };
+ 
+-#elif defined(__linux__) || defined(__FreeBSD__) || defined(__DragonFly__)
++#elif defined(__APPLE__) || defined(__linux__) || defined(__FreeBSD__) || defined(__DragonFly__)
+ 
+ class MMIORange
+ {
++#ifndef __APPLE__
+     int32 fd;
++#endif
+     char * mmapAddr;
+     const uint64 size;
++#ifndef __APPLE__
+     const bool readonly;
++#endif
+     const bool silent;
+     const int core;
+     MMIORange(const MMIORange &) = delete;
+diff --git a/src/msr.cpp b/src/msr.cpp
+index 868a0f5..e2586ce 100644
+--- a/src/msr.cpp
++++ b/src/msr.cpp
+@@ -107,9 +107,73 @@ int32 MsrHandle::read(uint64 msr_number, uint64 * value)
+     return status ? sizeof(uint64) : 0;
+ }
+ 
++#elif defined(__APPLE__)
++// macOS Version
++
++static std::mutex apple_msr_mutex;
++MSRAccessor * MsrHandle::driver = NULL;
++int MsrHandle::num_handles = 0;
++
++MsrHandle::MsrHandle(uint32 cpu) : cpu_id(cpu)
++{
++    std::lock_guard<std::mutex> lock(apple_msr_mutex);
++    if (!driver)
++    {
++        driver = new MSRAccessor();
++        MsrHandle::num_handles = 1;
++    }
++    else
++    {
++        MsrHandle::num_handles++;
++    }
++}
++
++MsrHandle::~MsrHandle()
++{
++    std::lock_guard<std::mutex> lock(apple_msr_mutex);
++    if (MsrHandle::num_handles > 0)
++    {
++        MsrHandle::num_handles--;
++    }
++    if (MsrHandle::num_handles == 0 && driver)
++    {
++        deleteAndNullify(driver);
++    }
++}
++
++int32 MsrHandle::write(uint64 msr_number, uint64 value)
++{
++    return driver ? driver->write(cpu_id, msr_number, value) : -1;
++}
++
++int32 MsrHandle::read(uint64 msr_number, uint64 * value)
++{
++    return driver ? driver->read(cpu_id, msr_number, value) : -1;
++}
++
++int32 MsrHandle::buildTopology(uint32 num_cores, void * ptr)
++{
++    return driver ? driver->buildTopology(num_cores, ptr) : -1;
++}
++
++uint32 MsrHandle::getNumInstances()
++{
++    return driver ? driver->getNumInstances() : 0;
++}
++
++uint32 MsrHandle::incrementNumInstances()
++{
++    return driver ? driver->incrementNumInstances() : 0;
++}
++
++uint32 MsrHandle::decrementNumInstances()
++{
++    return driver ? driver->decrementNumInstances() : 0;
++}
++
+ #elif defined(__FreeBSD__) || defined(__DragonFly__)
+ 
+-MsrHandle::MsrHandle(uint32 cpu) : fd(-1), cpu_id(cpu)
++MsrHandle::MsrHandle(uint32 cpu) : cpu_id(cpu)
+ {
+     char path[200];
+     snprintf(path, 200, "/dev/cpuctl%u", cpu);
+@@ -165,7 +229,7 @@ bool noMSRMode()
+     return 1 == noMSR;
+ }
+ 
+-MsrHandle::MsrHandle(uint32 cpu) : fd(-1), cpu_id(cpu)
++MsrHandle::MsrHandle(uint32 cpu) : cpu_id(cpu)
+ {
+     if (noMSRMode()) return;
+     constexpr auto allowWritesPath = "/sys/module/msr/parameters/allow_writes";
+diff --git a/src/msr.h b/src/msr.h
+index 7cfa115..9ac9a0c 100644
+--- a/src/msr.h
++++ b/src/msr.h
+@@ -16,6 +16,8 @@
+ 
+ #ifdef _MSC_VER
+ #include "windows.h"
++#elif defined(__APPLE__)
++#include "MacMSRDriver/MSRAccessor.h"
+ #endif
+ 
+ #include "mutex.h"
+@@ -29,6 +31,9 @@ class MsrHandle
+ {
+ #ifdef _MSC_VER
+     HANDLE hDriver;
++#elif defined(__APPLE__)
++    static MSRAccessor * driver;
++    static int num_handles;
+ #else
+     int32 fd;
+ #endif
+@@ -42,6 +47,12 @@ public:
+     int32 read(uint64 msr_number, uint64 * value);
+     int32 write(uint64 msr_number, uint64 value);
+     int32 getCoreId() { return (int32)cpu_id; }
++#ifdef __APPLE__
++    int32 buildTopology(uint32 num_cores, void *);
++    uint32 getNumInstances();
++    uint32 incrementNumInstances();
++    uint32 decrementNumInstances();
++#endif
+     virtual ~MsrHandle();
+ };
+ 
+@@ -95,6 +106,37 @@ public:
+         mutex.unlock();
+     }
+ 
++#ifdef __APPLE__
++    int32 buildTopology(uint32 num_cores, void * p)
++    {
++        if (pHandle)
++            return pHandle->buildTopology(num_cores, p);
++
++        throw std::exception();
++    }
++    uint32 getNumInstances()
++    {
++        if (pHandle)
++            return pHandle->getNumInstances();
++
++        throw std::exception();
++    }
++    uint32 incrementNumInstances()
++    {
++        if (pHandle)
++            return pHandle->incrementNumInstances();
++
++        throw std::exception();
++    }
++    uint32 decrementNumInstances()
++    {
++        if (pHandle)
++            return pHandle->decrementNumInstances();
++
++        throw std::exception();
++    }
++#endif
++
+     virtual ~SafeMsrHandle()
+     { }
+ };
+diff --git a/src/pci.cpp b/src/pci.cpp
+index 0085ebd..75f6c51 100644
+--- a/src/pci.cpp
++++ b/src/pci.cpp
+@@ -495,6 +495,63 @@ static void readSRATTable(std::unordered_map<uint64_t, uint32_t>& pciToNuma)
+     DBG(2, "SRAT parsing complete, found ", pciToNuma.size(), " PCI device entries");
+ }
+ 
++#elif defined(__APPLE__)
++
++PciHandle::PciHandle(uint32, uint32 bus_, uint32 device_, uint32 function_) :
++    fd(-1),
++    bus(bus_),
++    device(device_),
++    function(function_),
++    numaNode(-1)
++{ }
++
++int32 PciHandle::getNUMANode() const
++{
++    return numaNode;
++}
++
++bool PciHandle::exists(uint32 groupnr_, uint32 bus_, uint32 device_, uint32 function_)
++{
++    if (groupnr_ != 0)
++    {
++        std::cerr << "Non-zero PCI group segments are not supported on macOS\n";
++        return false;
++    }
++    uint32_t pci_address = FORM_PCI_ADDR(bus_, device_, function_, 0);
++    uint32_t value = 0;
++    if (PCIDriver_read32(pci_address, &value) != 0)
++    {
++        return false;
++    }
++    uint32_t vendor_id = value & 0xffff;
++    uint32_t device_id = (value >> 16) & 0xffff;
++    return (vendor_id != 0xffff && device_id != 0xffff);
++}
++
++int32 PciHandle::read32(uint64 offset, uint32 * value)
++{
++    warnAlignment<4>("PciHandle::read32", false, offset);
++    uint32_t pci_address = FORM_PCI_ADDR(bus, device, function, (uint32_t)offset);
++    return (PCIDriver_read32(pci_address, value) == 0) ? sizeof(uint32) : 0;
++}
++
++int32 PciHandle::write32(uint64 offset, uint32 value)
++{
++    warnAlignment<4>("PciHandle::write32", false, offset);
++    uint32_t pci_address = FORM_PCI_ADDR(bus, device, function, (uint32_t)offset);
++    return (PCIDriver_write32(pci_address, value) == 0) ? sizeof(uint32) : 0;
++}
++
++int32 PciHandle::read64(uint64 offset, uint64 * value)
++{
++    warnAlignment<4>("PciHandle::read64", false, offset);
++    uint32_t pci_address = FORM_PCI_ADDR(bus, device, function, (uint32_t)offset);
++    return (PCIDriver_read64(pci_address, value) == 0) ? sizeof(uint64) : 0;
++}
++
++PciHandle::~PciHandle()
++{ }
++
+ #elif defined (__FreeBSD__) || defined(__DragonFly__)
+ 
+ // Helper function to compute NUMA node for FreeBSD
+diff --git a/src/pci.h b/src/pci.h
+index 39a001b..ba37d1f 100644
+--- a/src/pci.h
++++ b/src/pci.h
+@@ -23,6 +23,10 @@
+ #include <unistd.h>
+ #endif
+ 
++#ifdef __APPLE__
++#include "MacMSRDriver/PCIDriverInterface.h"
++#endif
++
+ #include <vector>
+ 
+ namespace pcm {
+@@ -76,6 +80,8 @@ public:
+ 
+ #ifdef _MSC_VER
+ typedef PciHandle PciHandleType;
++#elif defined(__APPLE__)
++typedef PciHandle PciHandleType;
+ #elif defined(__FreeBSD__) || defined(__DragonFly__)
+ typedef PciHandle PciHandleType;
+ #elif defined(__linux__)
+diff --git a/src/topologyentry.h b/src/topologyentry.h
+index e3943ba..af70b8d 100644
+--- a/src/topologyentry.h
++++ b/src/topologyentry.h
+@@ -4,7 +4,9 @@
+ #pragma once
+ 
+ #include "types.h"
++#ifndef KERNEL
+ #include "debug.h"
++#endif
+ 
+ namespace pcm
+ {
+@@ -114,13 +116,17 @@ struct PCM_API TopologyEntry // describes a core
+ 
+ inline void fillEntry(TopologyEntry & entry, const uint32 & smtMaskWidth, const uint32 & coreMaskWidth, const uint32 & l2CacheMaskShift, const int apic_id)
+ {
++#ifndef KERNEL
+     DBG(1, "entry.os_id = ", entry.os_id, " apic_id = ", apic_id);
++#endif
+     entry.thread_id = smtMaskWidth ? extract_bits_32(apic_id, 0, smtMaskWidth - 1) : 0;
+     entry.core_id = coreMaskWidth ? extract_bits_32(apic_id, smtMaskWidth, smtMaskWidth + coreMaskWidth - 1) : 0;
+     entry.socket_id = extract_bits_32(apic_id, smtMaskWidth + coreMaskWidth, 31);
+     entry.tile_id = extract_bits_32(apic_id, l2CacheMaskShift, 31);
+     entry.socket_unique_core_id = entry.core_id;
++#ifndef KERNEL
+     DBG(1, "entry.os_id = ", entry.os_id, " apic_id = ", apic_id, " entry.thread_id = ", entry.thread_id, " entry.core_id = ", entry.core_id, " entry.socket_id = ", entry.socket_id , " entry.tile_id = ", entry.tile_id, " entry.socket_unique_core_id = ", entry.socket_unique_core_id);
++#endif
+ }
+ 
+ inline bool initCoreMasks(uint32 & smtMaskWidth, uint32 & coreMaskWidth, uint32 & l2CacheMaskShift, uint32 & l3CacheMaskShift)
+@@ -143,7 +149,9 @@ inline bool initCoreMasks(uint32 & smtMaskWidth, uint32 & coreMaskWidth, uint32
+             }
+             levelType = extract_bits_32(cpuid_args.array[2], 8, 15);
+             levelShift = extract_bits_32(cpuid_args.array[0], 0, 4);
++#ifndef KERNEL
+             DBG(1, "levelType = ", levelType, " levelShift = ", levelShift);
++#endif
+             switch (levelType)
+             {
+             case 1: //level type is SMT, so levelShift is the SMT_Mask_Width
+@@ -174,6 +182,8 @@ inline bool initCoreMasks(uint32 & smtMaskWidth, uint32 & coreMaskWidth, uint32
+         }
+ 
+ 
++        (void) coreMaskWidth;
++
+         uint32 threadsSharingL2 = 0;
+         uint32 l2CacheMaskWidth = 0;
+ 
+@@ -185,7 +195,9 @@ inline bool initCoreMasks(uint32 & smtMaskWidth, uint32 & coreMaskWidth, uint32
+             l2CacheMaskShift++;
+         }
+ 
++#ifndef KERNEL
+         DBG(1, "Number of threads sharing L2 cache = " , threadsSharingL2, " [the most significant bit = " , l2CacheMaskShift , "]");
++#endif
+ 
+         uint32 threadsSharingL3 = 0;
+         uint32 l3CacheMaskWidth = 0;
+@@ -198,16 +210,23 @@ inline bool initCoreMasks(uint32 & smtMaskWidth, uint32 & coreMaskWidth, uint32
+             l3CacheMaskShift++;
+         }
+ 
++#ifndef KERNEL
+         DBG(1, "Number of threads sharing L3 cache = " , threadsSharingL3, " [the most significant bit = " , l3CacheMaskShift , "]");
++#endif
++        (void) threadsSharingL2;
++        (void) threadsSharingL3;
+ 
+ 
+         // Validate l3CacheMaskShift and ensure the bit range is correct
+         if (l3CacheMaskShift > 31)
+         {
++#ifndef KERNEL
+             DBG(0, "Invalid bit range for L3 cache ID extraction = ", l3CacheMaskShift);
++#endif
+             return false;
+         }
+ 
++#ifndef KERNEL
+         uint32 it = 0;
+ 
+         for (int i = 0; i < 100; ++i)
+@@ -240,8 +259,11 @@ inline bool initCoreMasks(uint32 & smtMaskWidth, uint32 & coreMaskWidth, uint32
+                 " shift = " , CacheMaskShift);
+             ++it;
+         }
++#endif
+     }
++#ifndef KERNEL
+     DBG(1, "smtMaskWidth = ", smtMaskWidth, " coreMaskWidth = ", coreMaskWidth, " l2CacheMaskShift = ", l2CacheMaskShift, " l3CacheMaskShift = ", l3CacheMaskShift);
++#endif
+     return true;
+ }
+ 

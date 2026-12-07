@@ -1,0 +1,120 @@
+/* 简体中文本地化 - PCM Power Gadget */
+
+"app.title" = "PCM Power Gadget";
+
+/* 菜单栏弹窗 */
+"menubar.package_power" = "封装功耗";
+"menubar.all_core_freq" = "全核平均频率";
+"menubar.pe_avg" = "P / E 核均频";
+"menubar.package_temp" = "封装温度";
+"menubar.util_ipc" = "利用率 / IPC";
+"menubar.no_stream" = "暂无实时遥测数据流";
+"menubar.open_dashboard" = "打开主面板";
+"menubar.start" = "启动采集";
+"menubar.quit" = "退出";
+
+/* 标签页 */
+"tab.overview" = "总览";
+"tab.per_core" = "逐核监控";
+
+/* 工具栏 */
+"toolbar.interval.label" = "采样间隔";
+"toolbar.interval.help" = "采样间隔";
+"toolbar.pause" = "暂停";
+"toolbar.resume" = "继续";
+"toolbar.record_csv" = "录制 CSV";
+"toolbar.stop_csv_fmt" = "停止录制 (%d)";
+"toolbar.stop_helper" = "停止采集";
+"toolbar.start_hardware" = "启动硬件采集";
+"toolbar.demo" = "演示";
+"toolbar.exit_demo" = "退出演示";
+"toolbar.threads_hybrid_fmt" = "%dP + %dE（%d 线程）";
+"toolbar.threads_logical_fmt" = "%d 逻辑核心";
+"toolbar.base_ghz_fmt" = "基准 %.2f GHz";
+
+/* 连接状态 */
+"status.disconnected" = "未连接";
+"status.waiting_helper" = "等待采集服务";
+"status.connected_live" = "实时硬件采集";
+"status.demo_mode" = "演示预览（模拟数据）";
+"status.error_fmt" = "错误：%@";
+
+/* 提示横幅与消息 */
+"banner.demo.title" = "当前处于演示预览模式 — 正在显示模拟的 Alder Lake 遥测数据";
+"banner.demo.subtitle" = "点击“启动硬件采集”以加载 PcmMsrDriver.kext（需要管理员密码）并读取真实 Intel PCM 硬件计数器。";
+"banner.driver_loaded.title" = "PcmMsrDriver.kext 已加载，请启动 root 采集服务以接收实时数据。";
+"banner.driver_missing.title" = "PcmMsrDriver.kext 尚未加载。";
+"banner.driver.subtitle" = "在 macOS 上读取硬件 MSR/PMU 计数器需要加载 PcmMsrDriver.kext 并以 root 权限运行 pcm-gadget-core。";
+"banner.copy_cmd" = "复制终端命令";
+"banner.copied" = "已复制";
+"banner.saved_csv_fmt" = "已导出 CSV 日志：%@";
+
+/* 错误与对话框 */
+"error.script_not_found" = "未找到 run-helper.sh 启动脚本。";
+"error.auth_failed" = "管理员授权失败";
+"error.unknown_telemetry" = "未知遥测错误";
+"error.save_csv_fmt" = "保存 CSV 失败：%@";
+"csv.export_title" = "导出功耗遥测 CSV";
+"demo.cpu_brand" = "12th Gen Intel(R) Core(TM) i9-12900H（演示预览）";
+
+/* KPI 指标卡 */
+"kpi.pkg_power" = "封装功耗";
+"kpi.core_freq" = "核心频率";
+"kpi.pkg_temp" = "封装温度";
+"kpi.util_ipc" = "利用率与 IPC";
+"kpi.awaiting" = "等待采样数据";
+"kpi.ia_fmt" = "IA %.1fW";
+"kpi.gt_fmt" = "核显 %.1fW";
+"kpi.ia_na" = "IA --";
+"kpi.gt_na" = "核显 --";
+"kpi.pe_ghz_fmt" = "P 核 %.2f GHz · E 核 %.2f GHz";
+"kpi.peak_ghz_fmt" = "峰值 %.2f GHz";
+"kpi.hot_core_margin_fmt" = "最热核心 %.0f °C · 温控余量 %d °C";
+"kpi.ipc_fmt" = "IPC %.2f";
+"kpi.mem_bw_fmt" = " · 内存 %.1f GB/s";
+"kpi.min_avg_max_w_fmt" = "最低 %.1f · 平均 %.1f · 最高 %.1f W";
+"kpi.min_avg_max_ghz_fmt" = "最低 %.2f · 平均 %.2f · 最高 %.2f GHz";
+"kpi.min_avg_max_c_fmt" = "最低 %.0f · 平均 %.0f · 最高 %.0f °C";
+"kpi.min_avg_max_pct_fmt" = "最低 %.1f · 平均 %.1f · 最高 %.1f%%";
+
+/* 图表 */
+"chart.power.title" = "功耗变化";
+"chart.power.subtitle" = "RAPL 各供电域功耗 (W)";
+"chart.freq.title" = "CPU 频率";
+"chart.freq.subtitle_hybrid" = "性能核 (P) 与能效核 (E) 频率 (GHz)";
+"chart.freq.subtitle_standard" = "活动核心频率 (GHz)";
+"chart.temp.title" = "封装与核心温度";
+"chart.temp.subtitle_fmt" = "距离 TjMax (%d °C) 温控余量";
+"chart.util.title" = "CPU 利用率与能效";
+"chart.util.subtitle" = "C0 活动驻留率 (%) 与 IPC";
+
+"chart.series.package" = "封装总功耗";
+"chart.series.ia_cores" = "IA 核心";
+"chart.series.gt_igpu" = "GT 核显";
+"chart.series.dram" = "DRAM 内存";
+"chart.series.p_core_avg" = "P 核平均";
+"chart.series.e_core_avg" = "E 核平均";
+"chart.series.all_core_avg" = "全核平均";
+"chart.series.peak_core" = "单核峰值";
+"chart.series.hottest_core" = "最热核心";
+"chart.series.util_pct" = "利用率 %";
+
+"chart.rule.base_fmt" = "基准 %.1fGHz";
+"chart.rule.tjmax_fmt" = "TjMax %d°C";
+"chart.rule.pl1_fmt" = "PL1 %.0fW";
+
+/* 逐核监控 */
+"percore.empty" = "尚未收到逐核遥测数据，请启动硬件采集或开启演示预览。";
+"percore.group.logical" = "逻辑核心";
+"percore.group.p_cores" = "性能核（P-Core 线程）";
+"percore.group.e_cores" = "能效核（E-Core Atom）";
+"percore.core_label_fmt" = "核心 %d";
+
+/* 底部状态栏 */
+"footer.driver_fmt" = "驱动：%@";
+"footer.driver_loaded" = "已加载";
+"footer.driver_unloaded" = "未加载";
+"footer.energy_fmt" = "累计能耗：%.2f J";
+"footer.dram_fmt" = "DRAM：%.2f W";
+"footer.pkg_c2_fmt" = "封装 C2：%.0f%%";
+"footer.mem_rw_fmt" = "内存读取：%.2f GB/s · 写入：%.2f GB/s";

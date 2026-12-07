@@ -1,0 +1,120 @@
+/* English Localization for PCM Power Gadget */
+
+"app.title" = "PCM Power Gadget";
+
+/* MenuBar Popover */
+"menubar.package_power" = "Package Power";
+"menubar.all_core_freq" = "All-Core Freq";
+"menubar.pe_avg" = "P / E Avg";
+"menubar.package_temp" = "Package Temp";
+"menubar.util_ipc" = "Utilization / IPC";
+"menubar.no_stream" = "No active telemetry stream";
+"menubar.open_dashboard" = "Open Dashboard";
+"menubar.start" = "Start";
+"menubar.quit" = "Quit";
+
+/* Tabs */
+"tab.overview" = "Overview";
+"tab.per_core" = "Per-Core Monitor";
+
+/* Toolbar */
+"toolbar.interval.label" = "Interval";
+"toolbar.interval.help" = "Sampling interval";
+"toolbar.pause" = "Pause";
+"toolbar.resume" = "Resume";
+"toolbar.record_csv" = "Record CSV";
+"toolbar.stop_csv_fmt" = "Stop CSV (%d)";
+"toolbar.stop_helper" = "Stop Helper";
+"toolbar.start_hardware" = "Start Hardware";
+"toolbar.demo" = "Demo";
+"toolbar.exit_demo" = "Exit Demo";
+"toolbar.threads_hybrid_fmt" = "%dP + %dE (%d Threads)";
+"toolbar.threads_logical_fmt" = "%d Logical CPUs";
+"toolbar.base_ghz_fmt" = "Base %.2f GHz";
+
+/* Connection Status */
+"status.disconnected" = "Disconnected";
+"status.waiting_helper" = "Waiting for Telemetry Helper";
+"status.connected_live" = "Live Hardware";
+"status.demo_mode" = "Demo Preview (Simulated)";
+"status.error_fmt" = "Error: %@";
+
+/* Banner & Messages */
+"banner.demo.title" = "Demo Preview Active — Showing Simulated Alder Lake Telemetry";
+"banner.demo.subtitle" = "Click 'Start Hardware' to load PcmMsrDriver.kext (requires Administrator password) and stream real Intel PCM hardware counters.";
+"banner.driver_loaded.title" = "PcmMsrDriver.kext is loaded. Start the root telemetry helper to stream live counters.";
+"banner.driver_missing.title" = "PcmMsrDriver.kext is not loaded yet.";
+"banner.driver.subtitle" = "Hardware MSR/PMU access on macOS requires loading PcmMsrDriver.kext and running pcm-gadget-core as root.";
+"banner.copy_cmd" = "Copy Terminal Command";
+"banner.copied" = "Copied!";
+"banner.saved_csv_fmt" = "Saved CSV log to: %@";
+
+/* Errors & Dialogs */
+"error.script_not_found" = "Could not locate run-helper.sh script.";
+"error.auth_failed" = "Authorization failed";
+"error.unknown_telemetry" = "Unknown telemetry error";
+"error.save_csv_fmt" = "Failed to save CSV: %@";
+"csv.export_title" = "Export Power Telemetry CSV";
+"demo.cpu_brand" = "12th Gen Intel(R) Core(TM) i9-12900H (Demo Preview)";
+
+/* KPI Cards */
+"kpi.pkg_power" = "Package Power";
+"kpi.core_freq" = "Core Frequency";
+"kpi.pkg_temp" = "Package Temperature";
+"kpi.util_ipc" = "Utilization & IPC";
+"kpi.awaiting" = "Awaiting samples";
+"kpi.ia_fmt" = "IA %.1fW";
+"kpi.gt_fmt" = "GT %.1fW";
+"kpi.ia_na" = "IA --";
+"kpi.gt_na" = "GT --";
+"kpi.pe_ghz_fmt" = "P %.2f GHz · E %.2f GHz";
+"kpi.peak_ghz_fmt" = "Peak %.2f GHz";
+"kpi.hot_core_margin_fmt" = "Hot Core %.0f °C · Margin %d °C";
+"kpi.ipc_fmt" = "IPC %.2f";
+"kpi.mem_bw_fmt" = " · MEM %.1f GB/s";
+"kpi.min_avg_max_w_fmt" = "Min %.1f · Avg %.1f · Max %.1f W";
+"kpi.min_avg_max_ghz_fmt" = "Min %.2f · Avg %.2f · Max %.2f GHz";
+"kpi.min_avg_max_c_fmt" = "Min %.0f · Avg %.0f · Max %.0f °C";
+"kpi.min_avg_max_pct_fmt" = "Min %.1f · Avg %.1f · Max %.1f%%";
+
+/* Charts */
+"chart.power.title" = "Power Consumption";
+"chart.power.subtitle" = "RAPL Energy Domains (W)";
+"chart.freq.title" = "CPU Frequency";
+"chart.freq.subtitle_hybrid" = "P-Core vs E-Core Clocks (GHz)";
+"chart.freq.subtitle_standard" = "Active Core Clocks (GHz)";
+"chart.temp.title" = "Package & Core Temperature";
+"chart.temp.subtitle_fmt" = "Thermal Margin to TjMax (%d °C)";
+"chart.util.title" = "CPU Utilization & Efficiency";
+"chart.util.subtitle" = "C0 Active Residency (%) & IPC";
+
+"chart.series.package" = "Package";
+"chart.series.ia_cores" = "IA Cores";
+"chart.series.gt_igpu" = "GT iGPU";
+"chart.series.dram" = "DRAM";
+"chart.series.p_core_avg" = "P-Core Avg";
+"chart.series.e_core_avg" = "E-Core Avg";
+"chart.series.all_core_avg" = "All-Core Avg";
+"chart.series.peak_core" = "Peak Core";
+"chart.series.hottest_core" = "Hottest Core";
+"chart.series.util_pct" = "Utilization %";
+
+"chart.rule.base_fmt" = "Base %.1fGHz";
+"chart.rule.tjmax_fmt" = "TjMax %d°C";
+"chart.rule.pl1_fmt" = "PL1 %.0fW";
+
+/* Per-Core Monitor */
+"percore.empty" = "No core telemetry received yet. Start hardware monitoring or enable Demo preview.";
+"percore.group.logical" = "Logical Cores";
+"percore.group.p_cores" = "Performance Cores (P-Core Threads)";
+"percore.group.e_cores" = "Efficiency Cores (E-Core Atom)";
+"percore.core_label_fmt" = "Core %d";
+
+/* Footer */
+"footer.driver_fmt" = "Driver: %@";
+"footer.driver_loaded" = "Loaded";
+"footer.driver_unloaded" = "Unloaded";
+"footer.energy_fmt" = "Energy: %.2f J";
+"footer.dram_fmt" = "DRAM: %.2f W";
+"footer.pkg_c2_fmt" = "Pkg C2: %.0f%%";
+"footer.mem_rw_fmt" = "DRAM Read: %.2f GB/s · Write: %.2f GB/s";

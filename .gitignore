@@ -1,0 +1,22 @@
+# Build outputs & packaged artifacts
+build/
+*.o
+*.a
+*.dylib
+*.dmg
+*.icns
+
+# macOS & editor noise
+.DS_Store
+.AppleDouble
+.LSOverride
+*.swp
+*.swo
+.vscode/
+.idea/
+*.xcuserstate
+xcuserdata/
+
+# Runtime logs & pids
+*.log
+*.pid
