@@ -2,6 +2,60 @@ import AppKit
 import Foundation
 import UniformTypeIdentifiers
 
+enum PMUPreset: String, CaseIterable, Identifiable, Sendable {
+    case `default` = "default"
+    case branch = "branch"
+    case cacheTlb = "cache_tlb"
+    case memoryRetired = "memory_retired"
+
+    var id: String { rawValue }
+
+    var localizedName: String {
+        switch self {
+        case .default: return L10n.tr("pmu.preset.default")
+        case .branch: return L10n.tr("pmu.preset.branch")
+        case .cacheTlb: return L10n.tr("pmu.preset.cache_tlb")
+        case .memoryRetired: return L10n.tr("pmu.preset.memory_retired")
+        }
+    }
+
+    var localizedDesc: String {
+        switch self {
+        case .default: return L10n.tr("pmu.preset.default.desc")
+        case .branch: return L10n.tr("pmu.preset.branch.desc")
+        case .cacheTlb: return L10n.tr("pmu.preset.cache_tlb.desc")
+        case .memoryRetired: return L10n.tr("pmu.preset.memory_retired.desc")
+        }
+    }
+
+    var demoEventNames: [String] {
+        switch self {
+        case .default: return []
+        case .branch:
+            return [
+                "BR_INST_RETIRED.ALL_BRANCHES",
+                "BR_MISP_RETIRED.ALL_BRANCHES",
+                "BR_INST_RETIRED.COND",
+                "BR_MISP_RETIRED.COND"
+            ]
+        case .cacheTlb:
+            return [
+                "MEM_LOAD_RETIRED.L1_HIT",
+                "MEM_LOAD_RETIRED.L1_MISS",
+                "DTLB_LOAD_MISSES.WALK",
+                "ITLB_MISSES.WALK"
+            ]
+        case .memoryRetired:
+            return [
+                "MEM_LOAD_RETIRED.L1_HIT",
+                "MEM_LOAD_RETIRED.L2_HIT",
+                "MEM_LOAD_RETIRED.L3_HIT",
+                "MEM_LOAD_RETIRED.L3_MISS"
+            ]
+        }
+    }
+}
+
 struct HardwareInfo: Codable, Sendable, Equatable {
     let type: String
     let cpuBrand: String
@@ -15,6 +69,9 @@ struct HardwareInfo: Codable, Sendable, Equatable {
     let tjMaxC: Int
     let pl1Watts: Double
     let pl2Watts: Double
+    let pl1TauS: Double
+    let pl2TauS: Double
+    let plLocked: Bool
     let tdpWatts: Double
     let minPowerWatts: Double
     let maxPowerWatts: Double
@@ -22,11 +79,19 @@ struct HardwareInfo: Codable, Sendable, Equatable {
     let hasPp0Power: Bool
     let hasPp1Power: Bool
     let hasDramPower: Bool
+    let hasPsys: Bool
     let hasMemBw: Bool
     let hasTmaL1: Bool
     let hasTmaL2: Bool
     let hasVoltage: Bool
+    let hwpEnabled: Bool
+    let hwpHighest: Int
+    let hwpGuaranteed: Int
+    let hwpEfficient: Int
+    let hwpLowest: Int
     let turboRatios: [Int]
+    let pmuPreset: String
+    let customEventNames: [String]
     let intervalMs: Int
     let httpPort: Int
 
@@ -43,6 +108,9 @@ struct HardwareInfo: Codable, Sendable, Equatable {
         case tjMaxC = "tj_max_c"
         case pl1Watts = "pl1_watts"
         case pl2Watts = "pl2_watts"
+        case pl1TauS = "pl1_tau_s"
+        case pl2TauS = "pl2_tau_s"
+        case plLocked = "pl_locked"
         case tdpWatts = "tdp_watts"
         case minPowerWatts = "min_power_watts"
         case maxPowerWatts = "max_power_watts"
@@ -50,11 +118,19 @@ struct HardwareInfo: Codable, Sendable, Equatable {
         case hasPp0Power = "has_pp0_power"
         case hasPp1Power = "has_pp1_power"
         case hasDramPower = "has_dram_power"
+        case hasPsys = "has_psys"
         case hasMemBw = "has_mem_bw"
         case hasTmaL1 = "has_tma_l1"
         case hasTmaL2 = "has_tma_l2"
         case hasVoltage = "has_voltage"
+        case hwpEnabled = "hwp_enabled"
+        case hwpHighest = "hwp_highest"
+        case hwpGuaranteed = "hwp_guaranteed"
+        case hwpEfficient = "hwp_efficient"
+        case hwpLowest = "hwp_lowest"
         case turboRatios = "turbo_ratios"
+        case pmuPreset = "pmu_preset"
+        case customEventNames = "custom_event_names"
         case intervalMs = "interval_ms"
         case httpPort = "http_port"
     }
@@ -72,6 +148,9 @@ struct HardwareInfo: Codable, Sendable, Equatable {
         tjMaxC: Int,
         pl1Watts: Double,
         pl2Watts: Double,
+        pl1TauS: Double = -1,
+        pl2TauS: Double = -1,
+        plLocked: Bool = false,
         tdpWatts: Double = -1,
         minPowerWatts: Double = -1,
         maxPowerWatts: Double = -1,
@@ -79,11 +158,19 @@ struct HardwareInfo: Codable, Sendable, Equatable {
         hasPp0Power: Bool,
         hasPp1Power: Bool,
         hasDramPower: Bool,
+        hasPsys: Bool = false,
         hasMemBw: Bool,
         hasTmaL1: Bool = false,
         hasTmaL2: Bool = false,
         hasVoltage: Bool = false,
+        hwpEnabled: Bool = false,
+        hwpHighest: Int = -1,
+        hwpGuaranteed: Int = -1,
+        hwpEfficient: Int = -1,
+        hwpLowest: Int = -1,
         turboRatios: [Int] = [],
+        pmuPreset: String = "default",
+        customEventNames: [String] = [],
         intervalMs: Int,
         httpPort: Int = 0
     ) {
@@ -99,6 +186,9 @@ struct HardwareInfo: Codable, Sendable, Equatable {
         self.tjMaxC = tjMaxC
         self.pl1Watts = pl1Watts
         self.pl2Watts = pl2Watts
+        self.pl1TauS = pl1TauS
+        self.pl2TauS = pl2TauS
+        self.plLocked = plLocked
         self.tdpWatts = tdpWatts
         self.minPowerWatts = minPowerWatts
         self.maxPowerWatts = maxPowerWatts
@@ -106,11 +196,19 @@ struct HardwareInfo: Codable, Sendable, Equatable {
         self.hasPp0Power = hasPp0Power
         self.hasPp1Power = hasPp1Power
         self.hasDramPower = hasDramPower
+        self.hasPsys = hasPsys
         self.hasMemBw = hasMemBw
         self.hasTmaL1 = hasTmaL1
         self.hasTmaL2 = hasTmaL2
         self.hasVoltage = hasVoltage
+        self.hwpEnabled = hwpEnabled
+        self.hwpHighest = hwpHighest
+        self.hwpGuaranteed = hwpGuaranteed
+        self.hwpEfficient = hwpEfficient
+        self.hwpLowest = hwpLowest
         self.turboRatios = turboRatios
+        self.pmuPreset = pmuPreset
+        self.customEventNames = customEventNames
         self.intervalMs = intervalMs
         self.httpPort = httpPort
     }
@@ -129,6 +227,9 @@ struct HardwareInfo: Codable, Sendable, Equatable {
         tjMaxC = try c.decodeIfPresent(Int.self, forKey: .tjMaxC) ?? 100
         pl1Watts = try c.decodeIfPresent(Double.self, forKey: .pl1Watts) ?? -1
         pl2Watts = try c.decodeIfPresent(Double.self, forKey: .pl2Watts) ?? -1
+        pl1TauS = try c.decodeIfPresent(Double.self, forKey: .pl1TauS) ?? -1
+        pl2TauS = try c.decodeIfPresent(Double.self, forKey: .pl2TauS) ?? -1
+        plLocked = try c.decodeIfPresent(Bool.self, forKey: .plLocked) ?? false
         tdpWatts = try c.decodeIfPresent(Double.self, forKey: .tdpWatts) ?? -1
         minPowerWatts = try c.decodeIfPresent(Double.self, forKey: .minPowerWatts) ?? -1
         maxPowerWatts = try c.decodeIfPresent(Double.self, forKey: .maxPowerWatts) ?? -1
@@ -136,11 +237,19 @@ struct HardwareInfo: Codable, Sendable, Equatable {
         hasPp0Power = try c.decodeIfPresent(Bool.self, forKey: .hasPp0Power) ?? false
         hasPp1Power = try c.decodeIfPresent(Bool.self, forKey: .hasPp1Power) ?? false
         hasDramPower = try c.decodeIfPresent(Bool.self, forKey: .hasDramPower) ?? false
+        hasPsys = try c.decodeIfPresent(Bool.self, forKey: .hasPsys) ?? false
         hasMemBw = try c.decodeIfPresent(Bool.self, forKey: .hasMemBw) ?? false
         hasTmaL1 = try c.decodeIfPresent(Bool.self, forKey: .hasTmaL1) ?? false
         hasTmaL2 = try c.decodeIfPresent(Bool.self, forKey: .hasTmaL2) ?? false
         hasVoltage = try c.decodeIfPresent(Bool.self, forKey: .hasVoltage) ?? false
+        hwpEnabled = try c.decodeIfPresent(Bool.self, forKey: .hwpEnabled) ?? false
+        hwpHighest = try c.decodeIfPresent(Int.self, forKey: .hwpHighest) ?? -1
+        hwpGuaranteed = try c.decodeIfPresent(Int.self, forKey: .hwpGuaranteed) ?? -1
+        hwpEfficient = try c.decodeIfPresent(Int.self, forKey: .hwpEfficient) ?? -1
+        hwpLowest = try c.decodeIfPresent(Int.self, forKey: .hwpLowest) ?? -1
         turboRatios = try c.decodeIfPresent([Int].self, forKey: .turboRatios) ?? []
+        pmuPreset = try c.decodeIfPresent(String.self, forKey: .pmuPreset) ?? "default"
+        customEventNames = try c.decodeIfPresent([String].self, forKey: .customEventNames) ?? []
         intervalMs = try c.decodeIfPresent(Int.self, forKey: .intervalMs) ?? 1000
         httpPort = try c.decodeIfPresent(Int.self, forKey: .httpPort) ?? 0
     }
@@ -154,9 +263,18 @@ struct CoreSample: Codable, Sendable, Identifiable, Equatable {
     let utilPct: Double
     let tempC: Double
     let ipc: Double
+    let gips: Double
     let vcoreV: Double
     let l2HitPct: Double
     let l3HitPct: Double
+    let cc1Pct: Double
+    let cc3Pct: Double
+    let cc6Pct: Double
+    let cc7Pct: Double
+    let tmaRetiringPct: Double
+    let tmaFrontendPct: Double
+    let tmaBackendPct: Double
+    let tmaBadSpecPct: Double
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -166,9 +284,18 @@ struct CoreSample: Codable, Sendable, Identifiable, Equatable {
         case utilPct = "util_pct"
         case tempC = "temp_c"
         case ipc
+        case gips
         case vcoreV = "vcore_v"
         case l2HitPct = "l2_hit_pct"
         case l3HitPct = "l3_hit_pct"
+        case cc1Pct = "cc1_pct"
+        case cc3Pct = "cc3_pct"
+        case cc6Pct = "cc6_pct"
+        case cc7Pct = "cc7_pct"
+        case tmaRetiringPct = "tma_retiring_pct"
+        case tmaFrontendPct = "tma_frontend_pct"
+        case tmaBackendPct = "tma_backend_pct"
+        case tmaBadSpecPct = "tma_bad_spec_pct"
     }
 
     init(
@@ -179,9 +306,18 @@ struct CoreSample: Codable, Sendable, Identifiable, Equatable {
         utilPct: Double,
         tempC: Double,
         ipc: Double,
+        gips: Double = 0,
         vcoreV: Double = -1,
         l2HitPct: Double = -1,
-        l3HitPct: Double = -1
+        l3HitPct: Double = -1,
+        cc1Pct: Double = -1,
+        cc3Pct: Double = -1,
+        cc6Pct: Double = -1,
+        cc7Pct: Double = -1,
+        tmaRetiringPct: Double = -1,
+        tmaFrontendPct: Double = -1,
+        tmaBackendPct: Double = -1,
+        tmaBadSpecPct: Double = -1
     ) {
         self.id = id
         self.coreId = coreId
@@ -190,9 +326,18 @@ struct CoreSample: Codable, Sendable, Identifiable, Equatable {
         self.utilPct = utilPct
         self.tempC = tempC
         self.ipc = ipc
+        self.gips = gips
         self.vcoreV = vcoreV
         self.l2HitPct = l2HitPct
         self.l3HitPct = l3HitPct
+        self.cc1Pct = cc1Pct
+        self.cc3Pct = cc3Pct
+        self.cc6Pct = cc6Pct
+        self.cc7Pct = cc7Pct
+        self.tmaRetiringPct = tmaRetiringPct
+        self.tmaFrontendPct = tmaFrontendPct
+        self.tmaBackendPct = tmaBackendPct
+        self.tmaBadSpecPct = tmaBadSpecPct
     }
 
     init(from decoder: Decoder) throws {
@@ -204,9 +349,18 @@ struct CoreSample: Codable, Sendable, Identifiable, Equatable {
         utilPct = try c.decodeIfPresent(Double.self, forKey: .utilPct) ?? 0
         tempC = try c.decodeIfPresent(Double.self, forKey: .tempC) ?? 0
         ipc = try c.decodeIfPresent(Double.self, forKey: .ipc) ?? 0
+        gips = try c.decodeIfPresent(Double.self, forKey: .gips) ?? 0
         vcoreV = try c.decodeIfPresent(Double.self, forKey: .vcoreV) ?? -1
         l2HitPct = try c.decodeIfPresent(Double.self, forKey: .l2HitPct) ?? -1
         l3HitPct = try c.decodeIfPresent(Double.self, forKey: .l3HitPct) ?? -1
+        cc1Pct = try c.decodeIfPresent(Double.self, forKey: .cc1Pct) ?? -1
+        cc3Pct = try c.decodeIfPresent(Double.self, forKey: .cc3Pct) ?? -1
+        cc6Pct = try c.decodeIfPresent(Double.self, forKey: .cc6Pct) ?? -1
+        cc7Pct = try c.decodeIfPresent(Double.self, forKey: .cc7Pct) ?? -1
+        tmaRetiringPct = try c.decodeIfPresent(Double.self, forKey: .tmaRetiringPct) ?? -1
+        tmaFrontendPct = try c.decodeIfPresent(Double.self, forKey: .tmaFrontendPct) ?? -1
+        tmaBackendPct = try c.decodeIfPresent(Double.self, forKey: .tmaBackendPct) ?? -1
+        tmaBadSpecPct = try c.decodeIfPresent(Double.self, forKey: .tmaBadSpecPct) ?? -1
     }
 }
 
@@ -222,6 +376,7 @@ struct TelemetrySample: Codable, Sendable, Identifiable, Equatable {
     let iaW: Double
     let gtW: Double
     let dramW: Double
+    let psysW: Double
     let cumPkgJ: Double
 
     let freqAllGhz: Double
@@ -236,12 +391,19 @@ struct TelemetrySample: Codable, Sendable, Identifiable, Equatable {
     let vcoreV: Double
     let perfRatio: Double
 
+    let hwpReqMin: Int
+    let hwpReqMax: Int
+    let hwpReqDesired: Int
+    let hwpEpp: Int
+
     let pkgTempC: Double
     let maxCoreTempC: Double
     let pkgThermalHeadroomC: Int
 
     let utilPct: Double
     let ipc: Double
+    let coreIpc: Double
+    let gips: Double
     let c0ResPct: Double
     let cc1Pct: Double
     let cc3Pct: Double
@@ -272,6 +434,8 @@ struct TelemetrySample: Codable, Sendable, Identifiable, Equatable {
     let tmaHeavyOpsPct: Double
     let tmaLightOpsPct: Double
 
+    let customEventsK: [Double]
+
     let smiCount: UInt64
     let cumSmiCount: UInt64
 
@@ -286,6 +450,11 @@ struct TelemetrySample: Codable, Sendable, Identifiable, Equatable {
     let throttlePower: Bool
     let throttleCurrent: Bool
     let throttleVrThermal: Bool
+    let throttleLogThermal: Bool
+    let throttleLogProchot: Bool
+    let throttleLogPower: Bool
+    let throttleLogCurrent: Bool
+    let throttleLogVrThermal: Bool
     let throttleRawHex: String
 
     let cores: [CoreSample]
@@ -299,6 +468,7 @@ struct TelemetrySample: Codable, Sendable, Identifiable, Equatable {
         case iaW = "ia_w"
         case gtW = "gt_w"
         case dramW = "dram_w"
+        case psysW = "psys_w"
         case cumPkgJ = "cum_pkg_j"
         case freqAllGhz = "freq_all_ghz"
         case freqEffGhz = "freq_eff_ghz"
@@ -310,11 +480,17 @@ struct TelemetrySample: Codable, Sendable, Identifiable, Equatable {
         case uncoreGhz = "uncore_ghz"
         case vcoreV = "vcore_v"
         case perfRatio = "perf_ratio"
+        case hwpReqMin = "hwp_req_min"
+        case hwpReqMax = "hwp_req_max"
+        case hwpReqDesired = "hwp_req_desired"
+        case hwpEpp = "hwp_epp"
         case pkgTempC = "pkg_temp_c"
         case maxCoreTempC = "max_core_temp_c"
         case pkgThermalHeadroomC = "pkg_thermal_headroom_c"
         case utilPct = "util_pct"
         case ipc
+        case coreIpc = "core_ipc"
+        case gips
         case c0ResPct = "c0_res_pct"
         case cc1Pct = "cc1_pct"
         case cc3Pct = "cc3_pct"
@@ -342,6 +518,7 @@ struct TelemetrySample: Codable, Sendable, Identifiable, Equatable {
         case tmaMachClearsPct = "tma_mach_clears_pct"
         case tmaHeavyOpsPct = "tma_heavy_ops_pct"
         case tmaLightOpsPct = "tma_light_ops_pct"
+        case customEventsK = "custom_events_k"
         case smiCount = "smi_count"
         case cumSmiCount = "cum_smi_count"
         case memReadGbs = "mem_read_gbs"
@@ -354,6 +531,11 @@ struct TelemetrySample: Codable, Sendable, Identifiable, Equatable {
         case throttlePower = "throttle_power"
         case throttleCurrent = "throttle_current"
         case throttleVrThermal = "throttle_vr_thermal"
+        case throttleLogThermal = "throttle_log_thermal"
+        case throttleLogProchot = "throttle_log_prochot"
+        case throttleLogPower = "throttle_log_power"
+        case throttleLogCurrent = "throttle_log_current"
+        case throttleLogVrThermal = "throttle_log_vr_thermal"
         case throttleRawHex = "throttle_raw_hex"
         case cores
     }
@@ -367,6 +549,7 @@ struct TelemetrySample: Codable, Sendable, Identifiable, Equatable {
         iaW: Double,
         gtW: Double,
         dramW: Double,
+        psysW: Double = -1,
         cumPkgJ: Double,
         freqAllGhz: Double,
         freqEffGhz: Double,
@@ -378,11 +561,17 @@ struct TelemetrySample: Codable, Sendable, Identifiable, Equatable {
         uncoreGhz: Double = -1,
         vcoreV: Double = -1,
         perfRatio: Double = -1,
+        hwpReqMin: Int = -1,
+        hwpReqMax: Int = -1,
+        hwpReqDesired: Int = -1,
+        hwpEpp: Int = -1,
         pkgTempC: Double,
         maxCoreTempC: Double,
         pkgThermalHeadroomC: Int,
         utilPct: Double,
         ipc: Double,
+        coreIpc: Double = -1,
+        gips: Double = 0,
         c0ResPct: Double,
         cc1Pct: Double = -1,
         cc3Pct: Double = -1,
@@ -410,6 +599,7 @@ struct TelemetrySample: Codable, Sendable, Identifiable, Equatable {
         tmaMachClearsPct: Double = -1,
         tmaHeavyOpsPct: Double = -1,
         tmaLightOpsPct: Double = -1,
+        customEventsK: [Double] = [],
         smiCount: UInt64 = 0,
         cumSmiCount: UInt64 = 0,
         memReadGbs: Double,
@@ -422,6 +612,11 @@ struct TelemetrySample: Codable, Sendable, Identifiable, Equatable {
         throttlePower: Bool = false,
         throttleCurrent: Bool = false,
         throttleVrThermal: Bool = false,
+        throttleLogThermal: Bool = false,
+        throttleLogProchot: Bool = false,
+        throttleLogPower: Bool = false,
+        throttleLogCurrent: Bool = false,
+        throttleLogVrThermal: Bool = false,
         throttleRawHex: String = "0x00000000",
         cores: [CoreSample]
     ) {
@@ -433,6 +628,7 @@ struct TelemetrySample: Codable, Sendable, Identifiable, Equatable {
         self.iaW = iaW
         self.gtW = gtW
         self.dramW = dramW
+        self.psysW = psysW
         self.cumPkgJ = cumPkgJ
         self.freqAllGhz = freqAllGhz
         self.freqEffGhz = freqEffGhz
@@ -444,11 +640,17 @@ struct TelemetrySample: Codable, Sendable, Identifiable, Equatable {
         self.uncoreGhz = uncoreGhz
         self.vcoreV = vcoreV
         self.perfRatio = perfRatio
+        self.hwpReqMin = hwpReqMin
+        self.hwpReqMax = hwpReqMax
+        self.hwpReqDesired = hwpReqDesired
+        self.hwpEpp = hwpEpp
         self.pkgTempC = pkgTempC
         self.maxCoreTempC = maxCoreTempC
         self.pkgThermalHeadroomC = pkgThermalHeadroomC
         self.utilPct = utilPct
         self.ipc = ipc
+        self.coreIpc = coreIpc
+        self.gips = gips
         self.c0ResPct = c0ResPct
         self.cc1Pct = cc1Pct
         self.cc3Pct = cc3Pct
@@ -476,6 +678,7 @@ struct TelemetrySample: Codable, Sendable, Identifiable, Equatable {
         self.tmaMachClearsPct = tmaMachClearsPct
         self.tmaHeavyOpsPct = tmaHeavyOpsPct
         self.tmaLightOpsPct = tmaLightOpsPct
+        self.customEventsK = customEventsK
         self.smiCount = smiCount
         self.cumSmiCount = cumSmiCount
         self.memReadGbs = memReadGbs
@@ -488,6 +691,11 @@ struct TelemetrySample: Codable, Sendable, Identifiable, Equatable {
         self.throttlePower = throttlePower
         self.throttleCurrent = throttleCurrent
         self.throttleVrThermal = throttleVrThermal
+        self.throttleLogThermal = throttleLogThermal
+        self.throttleLogProchot = throttleLogProchot
+        self.throttleLogPower = throttleLogPower
+        self.throttleLogCurrent = throttleLogCurrent
+        self.throttleLogVrThermal = throttleLogVrThermal
         self.throttleRawHex = throttleRawHex
         self.cores = cores
     }
@@ -502,6 +710,7 @@ struct TelemetrySample: Codable, Sendable, Identifiable, Equatable {
         iaW = try c.decodeIfPresent(Double.self, forKey: .iaW) ?? -1
         gtW = try c.decodeIfPresent(Double.self, forKey: .gtW) ?? -1
         dramW = try c.decodeIfPresent(Double.self, forKey: .dramW) ?? -1
+        psysW = try c.decodeIfPresent(Double.self, forKey: .psysW) ?? -1
         cumPkgJ = try c.decodeIfPresent(Double.self, forKey: .cumPkgJ) ?? 0
         freqAllGhz = try c.decodeIfPresent(Double.self, forKey: .freqAllGhz) ?? 0
         freqEffGhz = try c.decodeIfPresent(Double.self, forKey: .freqEffGhz) ?? 0
@@ -513,11 +722,17 @@ struct TelemetrySample: Codable, Sendable, Identifiable, Equatable {
         uncoreGhz = try c.decodeIfPresent(Double.self, forKey: .uncoreGhz) ?? -1
         vcoreV = try c.decodeIfPresent(Double.self, forKey: .vcoreV) ?? -1
         perfRatio = try c.decodeIfPresent(Double.self, forKey: .perfRatio) ?? -1
+        hwpReqMin = try c.decodeIfPresent(Int.self, forKey: .hwpReqMin) ?? -1
+        hwpReqMax = try c.decodeIfPresent(Int.self, forKey: .hwpReqMax) ?? -1
+        hwpReqDesired = try c.decodeIfPresent(Int.self, forKey: .hwpReqDesired) ?? -1
+        hwpEpp = try c.decodeIfPresent(Int.self, forKey: .hwpEpp) ?? -1
         pkgTempC = try c.decodeIfPresent(Double.self, forKey: .pkgTempC) ?? 0
         maxCoreTempC = try c.decodeIfPresent(Double.self, forKey: .maxCoreTempC) ?? 0
         pkgThermalHeadroomC = try c.decodeIfPresent(Int.self, forKey: .pkgThermalHeadroomC) ?? 0
         utilPct = try c.decodeIfPresent(Double.self, forKey: .utilPct) ?? 0
         ipc = try c.decodeIfPresent(Double.self, forKey: .ipc) ?? 0
+        coreIpc = try c.decodeIfPresent(Double.self, forKey: .coreIpc) ?? -1
+        gips = try c.decodeIfPresent(Double.self, forKey: .gips) ?? 0
         c0ResPct = try c.decodeIfPresent(Double.self, forKey: .c0ResPct) ?? 0
         cc1Pct = try c.decodeIfPresent(Double.self, forKey: .cc1Pct) ?? -1
         cc3Pct = try c.decodeIfPresent(Double.self, forKey: .cc3Pct) ?? -1
@@ -545,6 +760,7 @@ struct TelemetrySample: Codable, Sendable, Identifiable, Equatable {
         tmaMachClearsPct = try c.decodeIfPresent(Double.self, forKey: .tmaMachClearsPct) ?? -1
         tmaHeavyOpsPct = try c.decodeIfPresent(Double.self, forKey: .tmaHeavyOpsPct) ?? -1
         tmaLightOpsPct = try c.decodeIfPresent(Double.self, forKey: .tmaLightOpsPct) ?? -1
+        customEventsK = try c.decodeIfPresent([Double].self, forKey: .customEventsK) ?? []
         smiCount = try c.decodeIfPresent(UInt64.self, forKey: .smiCount) ?? 0
         cumSmiCount = try c.decodeIfPresent(UInt64.self, forKey: .cumSmiCount) ?? 0
         memReadGbs = try c.decodeIfPresent(Double.self, forKey: .memReadGbs) ?? -1
@@ -557,6 +773,11 @@ struct TelemetrySample: Codable, Sendable, Identifiable, Equatable {
         throttlePower = try c.decodeIfPresent(Bool.self, forKey: .throttlePower) ?? false
         throttleCurrent = try c.decodeIfPresent(Bool.self, forKey: .throttleCurrent) ?? false
         throttleVrThermal = try c.decodeIfPresent(Bool.self, forKey: .throttleVrThermal) ?? false
+        throttleLogThermal = try c.decodeIfPresent(Bool.self, forKey: .throttleLogThermal) ?? false
+        throttleLogProchot = try c.decodeIfPresent(Bool.self, forKey: .throttleLogProchot) ?? false
+        throttleLogPower = try c.decodeIfPresent(Bool.self, forKey: .throttleLogPower) ?? false
+        throttleLogCurrent = try c.decodeIfPresent(Bool.self, forKey: .throttleLogCurrent) ?? false
+        throttleLogVrThermal = try c.decodeIfPresent(Bool.self, forKey: .throttleLogVrThermal) ?? false
         throttleRawHex = try c.decodeIfPresent(String.self, forKey: .throttleRawHex) ?? "0x00000000"
         cores = try c.decodeIfPresent([CoreSample].self, forKey: .cores) ?? []
     }
@@ -616,6 +837,7 @@ final class TelemetryStore: ObservableObject {
     @Published var isAdminActionInFlight: Bool = false
     @Published var samplingIntervalMs: Int = 1000
     @Published var historyCapacity: Int = 120
+    @Published var selectedPmuPreset: PMUPreset = .default
 
     private var csvLines: [String] = []
     private var demoTimer: Timer?
@@ -625,6 +847,9 @@ final class TelemetryStore: ObservableObject {
 
     func setHardwareInfo(_ info: HardwareInfo) {
         self.hardwareInfo = info
+        if let matched = PMUPreset(rawValue: info.pmuPreset) {
+            self.selectedPmuPreset = matched
+        }
     }
 
     func appendSample(_ sample: TelemetrySample) {
@@ -674,7 +899,7 @@ final class TelemetryStore: ObservableObject {
 
     func startRecordingCSV() {
         csvLines = [
-            "TimestampMs,Elapsed(s),PackagePower(W),IAPower(W),GTPower(W),DRAMPower(W),AllCoreFreq(GHz),PCoreAvg(GHz),ECoreAvg(GHz),MaxFreq(GHz),PackageTemp(C),MaxCoreTemp(C),Utilization(%),IPC,MemRead(GB/s),MemWrite(GB/s),Vcore(V),L2Hit(%),L3Hit(%),UncoreFreq(GHz),TMARetiring(%),TMAFrontend(%),TMABackend(%),TMABadSpec(%),SMI"
+            "TimestampMs,Elapsed(s),PackagePower(W),IAPower(W),GTPower(W),DRAMPower(W),PSYS(W),AllCoreFreq(GHz),PCoreAvg(GHz),ECoreAvg(GHz),MaxFreq(GHz),PackageTemp(C),MaxCoreTemp(C),Utilization(%),IPC,GIPS,MemRead(GB/s),MemWrite(GB/s),Vcore(V),EPP,L2Hit(%),L3Hit(%),UncoreFreq(GHz),TMARetiring(%),TMAFrontend(%),TMABackend(%),TMABadSpec(%),SMI"
         ]
         recordedRowsCount = 0
         isRecordingCSV = true
@@ -707,22 +932,24 @@ final class TelemetryStore: ObservableObject {
 
     private static func formatCSVRow(_ s: TelemetrySample) -> String {
         String(
-            format: "%lld,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.2f,%.2f,%.2f,%.3f,%.3f,%.3f,%.3f,%.2f,%.2f,%.3f,%.2f,%.2f,%.2f,%.2f,%llu",
+            format: "%lld,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.2f,%.2f,%.2f,%.3f,%.3f,%.3f,%.3f,%.3f,%d,%.2f,%.2f,%.3f,%.2f,%.2f,%.2f,%.2f,%llu",
             s.tsMs, s.elapsedS,
-            s.pkgW, s.iaW, s.gtW, s.dramW,
+            s.pkgW, s.iaW, s.gtW, s.dramW, s.psysW,
             s.freqAllGhz, s.freqPAvgGhz, s.freqEAvgGhz, s.freqMaxGhz,
-            s.pkgTempC, s.maxCoreTempC, s.utilPct, s.ipc,
+            s.pkgTempC, s.maxCoreTempC, s.utilPct, s.ipc, s.gips,
             s.memReadGbs, s.memWriteGbs,
-            s.vcoreV, s.l2HitPct, s.l3HitPct, s.uncoreGhz,
+            s.vcoreV, s.hwpEpp, s.l2HitPct, s.l3HitPct, s.uncoreGhz,
             s.tmaRetiringPct, s.tmaFrontendPct, s.tmaBackendPct, s.tmaBadSpecPct,
             s.smiCount
         )
     }
 
     // Explicit opt-in Demo Mode for previewing UI charts without loaded KEXT
-    func startDemoMode() {
+    func startDemoMode(preset: PMUPreset? = nil) {
+        let activePreset = preset ?? selectedPmuPreset
         stopDemoMode()
         clear()
+        selectedPmuPreset = activePreset
         isDemoMode = true
         connectionState = .demoMode
         demoStartTime = Date()
@@ -742,6 +969,9 @@ final class TelemetryStore: ObservableObject {
             tjMaxC: 100,
             pl1Watts: 45.0,
             pl2Watts: 95.0,
+            pl1TauS: 28.0,
+            pl2TauS: 0.002,
+            plLocked: false,
             tdpWatts: 45.0,
             minPowerWatts: 15.0,
             maxPowerWatts: 115.0,
@@ -749,11 +979,19 @@ final class TelemetryStore: ObservableObject {
             hasPp0Power: true,
             hasPp1Power: true,
             hasDramPower: true,
+            hasPsys: true,
             hasMemBw: true,
-            hasTmaL1: true,
-            hasTmaL2: true,
+            hasTmaL1: activePreset == .default,
+            hasTmaL2: activePreset == .default,
             hasVoltage: true,
+            hwpEnabled: true,
+            hwpHighest: 50,
+            hwpGuaranteed: 29,
+            hwpEfficient: 14,
+            hwpLowest: 4,
             turboRatios: [50, 50, 48, 48, 46, 46, 44, 44],
+            pmuPreset: activePreset.rawValue,
+            customEventNames: activePreset.demoEventNames,
             intervalMs: samplingIntervalMs,
             httpPort: 9738
         )
@@ -787,6 +1025,7 @@ final class TelemetryStore: ObservableObject {
         let iaW = pkgW * 0.72
         let gtW = 1.2 + burst * 4.5
         let dramW = 2.1 + burst * 2.8
+        let psysW = pkgW + dramW + 6.4 + burst * 2.2
         let dt = Double(samplingIntervalMs) / 1000.0
         demoCumJoules += pkgW * dt
 
@@ -800,21 +1039,39 @@ final class TelemetryStore: ObservableObject {
         let pkgTemp = 48.0 + burst * 36.0
         let util = 12.0 + burst * 68.0
         let ipc = 1.15 + burst * 1.1
+        let gips = (allAvg * 20.0 * (util / 100.0) * ipc)
 
-        let l2Hit = 96.5 + (1.0 - burst) * 2.3
-        let l3Hit = 89.0 + (1.0 - burst) * 7.2
-        let tmaRet = 36.0 + burst * 18.0
-        let tmaFe = 22.0 - burst * 6.0
-        let tmaBad = 8.0 + sin(t * 0.8) * 2.0
-        let tmaBe = max(10.0, 100.0 - tmaRet - tmaFe - tmaBad)
-        let tmaMem = tmaBe * 0.62
-        let tmaCore = tmaBe - tmaMem
-        let tmaFeLat = tmaFe * 0.58
-        let tmaFeBw = tmaFe - tmaFeLat
-        let tmaBr = tmaBad * 0.82
-        let tmaMc = tmaBad - tmaBr
-        let tmaHvy = tmaRet * 0.24
-        let tmaLgt = tmaRet - tmaHvy
+        let isDefault = (selectedPmuPreset == .default)
+        let l2Hit = isDefault ? (96.5 + (1.0 - burst) * 2.3) : -1.0
+        let l3Hit = isDefault ? (89.0 + (1.0 - burst) * 7.2) : -1.0
+        let tmaRet = isDefault ? (36.0 + burst * 18.0) : -1.0
+        let tmaFe = isDefault ? (22.0 - burst * 6.0) : -1.0
+        let tmaBad = isDefault ? (8.0 + sin(t * 0.8) * 2.0) : -1.0
+        let tmaBe = isDefault ? max(10.0, 100.0 - tmaRet - tmaFe - tmaBad) : -1.0
+        let tmaMem = isDefault ? (tmaBe * 0.62) : -1.0
+        let tmaCore = isDefault ? (tmaBe - tmaMem) : -1.0
+        let tmaFeLat = isDefault ? (tmaFe * 0.58) : -1.0
+        let tmaFeBw = isDefault ? (tmaFe - tmaFeLat) : -1.0
+        let tmaBr = isDefault ? (tmaBad * 0.82) : -1.0
+        let tmaMc = isDefault ? (tmaBad - tmaBr) : -1.0
+        let tmaHvy = isDefault ? (tmaRet * 0.24) : -1.0
+        let tmaLgt = isDefault ? (tmaRet - tmaHvy) : -1.0
+
+        let customRates: [Double] = {
+            switch selectedPmuPreset {
+            case .default:
+                return []
+            case .branch:
+                let totalBr = 1400000.0 + burst * 3200000.0
+                return [totalBr, totalBr * 0.014, totalBr * 0.72, totalBr * 0.011]
+            case .cacheTlb:
+                let l1Hit = 4800000.0 + burst * 9500000.0
+                return [l1Hit, l1Hit * 0.036, 4200.0 + burst * 18000.0, 1400.0 + burst * 5200.0]
+            case .memoryRetired:
+                let l1Hit = 4800000.0 + burst * 9500000.0
+                return [l1Hit, l1Hit * 0.045, l1Hit * 0.018, l1Hit * 0.004]
+            }
+        }()
 
         let memRead = 6.2 + burst * 18.4
         let memWrite = 3.1 + burst * 10.2
@@ -829,6 +1086,9 @@ final class TelemetryStore: ObservableObject {
             let cf = max(0.8, (isP ? pAvg : eAvg) + jitter)
             let cu = max(2.0, min(100.0, util + jitter * 22.0))
             let ct = pkgTemp - 3.0 + (isP ? 2.5 : -2.0) + jitter * 4.0
+            let cIpc = max(0.3, ipc + jitter * 0.3)
+            let cGips = cf * (cu / 100.0) * cIpc
+            let idle = max(0.0, 100.0 - cu)
             coreSamples.append(
                 CoreSample(
                     id: idx,
@@ -837,10 +1097,19 @@ final class TelemetryStore: ObservableObject {
                     freqGhz: cf,
                     utilPct: cu,
                     tempC: ct,
-                    ipc: max(0.3, ipc + jitter * 0.3),
+                    ipc: cIpc,
+                    gips: cGips,
                     vcoreV: max(0.70, vcoreV + jitter * 0.06),
-                    l2HitPct: min(99.9, max(85.0, l2Hit + jitter * 1.2)),
-                    l3HitPct: min(99.9, max(75.0, l3Hit + jitter * 2.0))
+                    l2HitPct: isDefault ? min(99.9, max(85.0, l2Hit + jitter * 1.2)) : -1,
+                    l3HitPct: isDefault ? min(99.9, max(75.0, l3Hit + jitter * 2.0)) : -1,
+                    cc1Pct: idle * 0.26,
+                    cc3Pct: idle * 0.14,
+                    cc6Pct: idle * 0.42,
+                    cc7Pct: idle * 0.18,
+                    tmaRetiringPct: (isDefault && isP) ? max(10, min(80, tmaRet + jitter * 6)) : -1,
+                    tmaFrontendPct: (isDefault && isP) ? max(5, min(60, tmaFe - jitter * 3)) : -1,
+                    tmaBackendPct: (isDefault && isP) ? max(5, min(70, tmaBe - jitter * 2)) : -1,
+                    tmaBadSpecPct: (isDefault && isP) ? max(1, min(30, tmaBad - jitter)) : -1
                 )
             )
         }
@@ -855,6 +1124,7 @@ final class TelemetryStore: ObservableObject {
             iaW: iaW,
             gtW: gtW,
             dramW: dramW,
+            psysW: psysW,
             cumPkgJ: demoCumJoules,
             freqAllGhz: allAvg,
             freqEffGhz: allAvg * (util / 100.0),
@@ -866,11 +1136,17 @@ final class TelemetryStore: ObservableObject {
             uncoreGhz: uncoreGhz,
             vcoreV: vcoreV,
             perfRatio: pAvg * 10.0,
+            hwpReqMin: 4,
+            hwpReqMax: 50,
+            hwpReqDesired: 0,
+            hwpEpp: 128,
             pkgTempC: pkgTemp,
             maxCoreTempC: pkgTemp + 3.5,
             pkgThermalHeadroomC: Int(100.0 - pkgTemp),
             utilPct: util,
             ipc: ipc,
+            coreIpc: ipc * 1.4,
+            gips: gips,
             c0ResPct: util,
             cc1Pct: max(0, (100.0 - util) * 0.25),
             cc3Pct: max(0, (100.0 - util) * 0.12),
@@ -884,8 +1160,8 @@ final class TelemetryStore: ObservableObject {
             pc10Pct: 0.0,
             l2HitPct: l2Hit,
             l3HitPct: l3Hit,
-            l2MissesK: 140.0 + burst * 420.0,
-            l3MissesK: 28.0 + burst * 95.0,
+            l2MissesK: isDefault ? (140.0 + burst * 420.0) : -1,
+            l3MissesK: isDefault ? (28.0 + burst * 95.0) : -1,
             tmaRetiringPct: tmaRet,
             tmaFrontendPct: tmaFe,
             tmaBackendPct: tmaBe,
@@ -898,6 +1174,7 @@ final class TelemetryStore: ObservableObject {
             tmaMachClearsPct: tmaMc,
             tmaHeavyOpsPct: tmaHvy,
             tmaLightOpsPct: tmaLgt,
+            customEventsK: customRates,
             smiCount: 0,
             cumSmiCount: 0,
             memReadGbs: memRead,
@@ -910,7 +1187,12 @@ final class TelemetryStore: ObservableObject {
             throttlePower: isPowerLimited,
             throttleCurrent: false,
             throttleVrThermal: false,
-            throttleRawHex: isPowerLimited ? "0x00000400" : "0x00000000",
+            throttleLogThermal: false,
+            throttleLogProchot: false,
+            throttleLogPower: true,
+            throttleLogCurrent: false,
+            throttleLogVrThermal: false,
+            throttleRawHex: isPowerLimited ? "0x04000400" : "0x04000000",
             cores: coreSamples
         )
         appendSample(sample)

@@ -25,6 +25,10 @@ enum DashboardTab: String, CaseIterable, Identifiable {
     }
 }
 
+private struct SelectedCoreItem: Identifiable {
+    let id: Int
+}
+
 struct DashboardView: View {
     @ObservedObject var store: TelemetryStore
     let client: TelemetryClient
@@ -32,6 +36,7 @@ struct DashboardView: View {
 
     @State private var selectedTab: DashboardTab = .overview
     @State private var copiedCommand = false
+    @State private var selectedCoreItem: SelectedCoreItem?
 
     private let intervals = [250, 500, 1000, 2000]
 
@@ -87,7 +92,7 @@ struct DashboardView: View {
                         case .perCore:
                             perCoreMonitorView
                         case .analysis:
-                            AnalysisTabView(store: store, palette: palette)
+                            AnalysisTabView(store: store, client: client, palette: palette)
                         case .hardware:
                             HardwareAndApiTabView(store: store, palette: palette)
                         }
@@ -100,6 +105,9 @@ struct DashboardView: View {
         }
         .frame(minWidth: 980, minHeight: 680)
         .preferredColorScheme(themeManager.current.preferredColorScheme)
+        .sheet(item: $selectedCoreItem) { item in
+            CoreDetailSheet(store: store, coreId: item.id, palette: palette)
+        }
         .onAppear {
             themeManager.applyWindowAppearance()
         }
@@ -176,7 +184,7 @@ struct DashboardView: View {
                         if store.isDemoMode {
                             store.startDemoMode()
                         } else if store.connectionState.isLive {
-                            client.startDriverAndHelper(intervalMs: newVal)
+                            client.startDriverAndHelper(intervalMs: newVal, pmuPreset: store.selectedPmuPreset.rawValue)
                         }
                     }
 
@@ -210,7 +218,7 @@ struct DashboardView: View {
                         .fixedSize(horizontal: true, vertical: false)
                     } else {
                         Button {
-                            client.startDriverAndHelper(intervalMs: store.samplingIntervalMs)
+                            client.startDriverAndHelper(intervalMs: store.samplingIntervalMs, pmuPreset: store.selectedPmuPreset.rawValue)
                         } label: {
                             if store.isAdminActionInFlight {
                                 ProgressView().controlSize(.small)
@@ -562,13 +570,20 @@ struct DashboardView: View {
                         .strokeBorder(palette.cardBorder, lineWidth: 1)
                 )
             } else {
+                Text(L10n.tr("percore.click_hint"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+
                 if !pCores.isEmpty {
                     CoreGroupSection(
                         title: eCores.isEmpty ? L10n.tr("percore.group.logical") : L10n.tr("percore.group.p_cores"),
                         accent: palette.pCoreColor,
                         cores: pCores,
                         tjMax: Double(store.hardwareInfo?.tjMaxC ?? 100),
-                        palette: palette
+                        palette: palette,
+                        onSelectCore: { cid in
+                            selectedCoreItem = SelectedCoreItem(id: cid)
+                        }
                     )
                 }
                 if !eCores.isEmpty {
@@ -577,7 +592,10 @@ struct DashboardView: View {
                         accent: palette.eCoreColor,
                         cores: eCores,
                         tjMax: Double(store.hardwareInfo?.tjMaxC ?? 100),
-                        palette: palette
+                        palette: palette,
+                        onSelectCore: { cid in
+                            selectedCoreItem = SelectedCoreItem(id: cid)
+                        }
                     )
                 }
             }
@@ -793,6 +811,7 @@ private struct CoreGroupSection: View {
     let cores: [CoreSample]
     let tjMax: Double
     let palette: ThemePalette
+    let onSelectCore: (Int) -> Void
 
     private let columns = [
         GridItem(.adaptive(minimum: 185, maximum: 260), spacing: 10)
@@ -911,6 +930,10 @@ private struct CoreGroupSection: View {
                             .strokeBorder(palette.cardBorder, lineWidth: 1)
                     )
                     .shadow(color: palette.cardShadow, radius: 4, x: 0, y: 1)
+                    .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .onTapGesture {
+                        onSelectCore(core.id)
+                    }
                 }
             }
         }

@@ -39,11 +39,25 @@ struct ThrottleStatusStrip: View {
             Spacer(minLength: 8)
 
             if let s {
+                if s.psysW >= 0 {
+                    quickMetricChip(
+                        title: L10n.tr("metric.psys"),
+                        value: String(format: "%.1fW", s.psysW),
+                        color: palette.pl1Color
+                    )
+                }
                 if s.vcoreV > 0 {
                     quickMetricChip(
                         title: L10n.tr("metric.vcore"),
                         value: String(format: "%.3fV", s.vcoreV),
                         color: palette.powerColor
+                    )
+                }
+                if s.hwpEpp >= 0 {
+                    quickMetricChip(
+                        title: L10n.tr("metric.epp"),
+                        value: "\(s.hwpEpp)",
+                        color: palette.primaryAccent
                     )
                 }
                 if s.uncoreGhz > 0 {
@@ -113,6 +127,7 @@ struct ThrottleStatusStrip: View {
 
 struct AnalysisTabView: View {
     @ObservedObject var store: TelemetryStore
+    let client: TelemetryClient
     let palette: ThemePalette
 
     var body: some View {
@@ -125,6 +140,7 @@ struct AnalysisTabView: View {
                 MemoryBreakdownCard(sample: store.latest, hardware: store.hardwareInfo, palette: palette)
                 CStateSMICard(sample: store.latest, palette: palette)
             }
+            CustomPMUProfilerCard(store: store, client: client, palette: palette)
         }
     }
 }
@@ -136,12 +152,16 @@ struct HardwareAndApiTabView: View {
     var body: some View {
         VStack(spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
-                HardwareSpecsCard(hardware: store.hardwareInfo, palette: palette)
+                HardwareSpecsCard(hardware: store.hardwareInfo, latest: store.latest, palette: palette)
                 TurboRatioTableCard(hardware: store.hardwareInfo, palette: palette)
             }
             HStack(alignment: .top, spacing: 12) {
                 ThrottleDiagnosticsCard(sample: store.latest, palette: palette)
                 LocalHttpApiCard(hardware: store.hardwareInfo, palette: palette)
+            }
+            HStack(alignment: .top, spacing: 12) {
+                ReadOnlyMSRInspectorCard(hardware: store.hardwareInfo, palette: palette)
+                PCIeBrowserCard(palette: palette)
             }
         }
     }
@@ -204,6 +224,141 @@ private struct EngineeringCard<Content: View>: View {
                 .strokeBorder(palette.cardBorder, lineWidth: 1)
         )
         .shadow(color: palette.cardShadow, radius: 7, x: 0, y: 2)
+    }
+}
+
+private struct CustomPMUProfilerCard: View {
+    @ObservedObject var store: TelemetryStore
+    let client: TelemetryClient
+    let palette: ThemePalette
+
+    var body: some View {
+        let latest = store.latest
+        let hw = store.hardwareInfo
+        let activePreset = PMUPreset(rawValue: hw?.pmuPreset ?? store.selectedPmuPreset.rawValue) ?? store.selectedPmuPreset
+        let names = hw?.customEventNames ?? []
+        let rates = latest?.customEventsK ?? []
+
+        return EngineeringCard(
+            title: L10n.tr("pmu.title"),
+            subtitle: L10n.tr("pmu.subtitle"),
+            icon: "slider.horizontal.3",
+            badgeText: latest.map { String(format: "%.2f GIPS", $0.gips) },
+            accent: palette.primaryAccent,
+            palette: palette
+        ) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    ForEach(PMUPreset.allCases) { preset in
+                        let selected = (store.selectedPmuPreset == preset)
+                        Button {
+                            guard store.selectedPmuPreset != preset else { return }
+                            store.selectedPmuPreset = preset
+                            if store.isDemoMode {
+                                store.startDemoMode(preset: preset)
+                            } else if store.connectionState.isLive {
+                                client.startDriverAndHelper(intervalMs: store.samplingIntervalMs, pmuPreset: preset.rawValue)
+                            }
+                        } label: {
+                            Text(preset.localizedName)
+                                .font(.system(size: 11, weight: selected ? .semibold : .medium))
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                        .fill(selected ? palette.primaryAccent.opacity(0.20) : palette.chipBackground)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                        .strokeBorder(selected ? palette.primaryAccent.opacity(0.45) : Color.clear, lineWidth: 1)
+                                )
+                                .foregroundStyle(selected ? palette.primaryAccent : .secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    Spacer()
+
+                    if let latest {
+                        HStack(spacing: 10) {
+                            Text("\(L10n.tr("metric.gips")): \(String(format: "%.2f", latest.gips))")
+                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                .monospacedDigit()
+                                .foregroundStyle(palette.utilColor)
+                            if latest.coreIpc >= 0 {
+                                Text("\(L10n.tr("metric.core_ipc")): \(String(format: "%.2f", latest.coreIpc))")
+                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                    .monospacedDigit()
+                                    .foregroundStyle(palette.freqColor)
+                            }
+                        }
+                    }
+                }
+
+                Text(activePreset.localizedDesc)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+
+                if activePreset != .default && !names.isEmpty && rates.count >= 4 {
+                    let maxRate = max(100.0, rates.max() ?? 100.0)
+                    HStack(spacing: 14) {
+                        VStack(spacing: 6) {
+                            HorizontalBarRow(label: shortEventName(names[0]), value: rates[0], maxValue: maxRate, unit: "K/s", color: palette.utilColor, palette: palette, labelWidth: 148)
+                            HorizontalBarRow(label: shortEventName(names[1]), value: rates[1], maxValue: maxRate, unit: "K/s", color: palette.powerColor, palette: palette, labelWidth: 148)
+                        }
+                        VStack(spacing: 6) {
+                            HorizontalBarRow(label: shortEventName(names[2]), value: rates[2], maxValue: maxRate, unit: "K/s", color: palette.freqColor, palette: palette, labelWidth: 148)
+                            HorizontalBarRow(label: shortEventName(names[3]), value: rates[3], maxValue: maxRate, unit: "K/s", color: palette.tempColor, palette: palette, labelWidth: 148)
+                        }
+                    }
+
+                    if let summary = derivedSummaryText(preset: activePreset, rates: rates) {
+                        Text(summary)
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(palette.primaryAccent)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(palette.chipBackground, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    }
+                }
+            }
+        }
+    }
+
+    private func shortEventName(_ raw: String) -> String {
+        raw.replacingOccurrences(of: "MEM_LOAD_RETIRED.", with: "")
+            .replacingOccurrences(of: "BR_INST_RETIRED.", with: "BR.")
+            .replacingOccurrences(of: "BR_MISP_RETIRED.", with: "MISP.")
+            .replacingOccurrences(of: "_MISSES.WALK", with: ".WALK")
+    }
+
+    private func derivedSummaryText(preset: PMUPreset, rates: [Double]) -> String? {
+        guard rates.count >= 4 else { return nil }
+        switch preset {
+        case .default:
+            return nil
+        case .branch:
+            let allMisp = rates[0] > 0 ? (rates[1] / rates[0] * 100.0) : 0
+            let condMisp = rates[2] > 0 ? (rates[3] / rates[2] * 100.0) : 0
+            return L10n.fmt("pmu.derived.branch_misp_fmt", allMisp, condMisp)
+        case .cacheTlb:
+            let totalL1 = rates[0] + rates[1]
+            let hitPct = totalL1 > 0 ? (rates[0] / totalL1 * 100.0) : 100.0
+            let walks = rates[2] + rates[3]
+            return L10n.fmt("pmu.derived.l1d_hit_fmt", hitPct, walks)
+        case .memoryRetired:
+            let total = max(1e-6, rates[0] + rates[1] + rates[2] + rates[3])
+            return L10n.fmt(
+                "pmu.derived.mem_mix_fmt",
+                rates[0] / total * 100.0,
+                rates[1] / total * 100.0,
+                rates[2] / total * 100.0,
+                rates[3] / total * 100.0
+            )
+        }
     }
 }
 
@@ -539,6 +694,7 @@ private struct CStateSMICard: View {
 
 private struct HardwareSpecsCard: View {
     let hardware: HardwareInfo?
+    let latest: TelemetrySample?
     let palette: ThemePalette
 
     var body: some View {
@@ -551,7 +707,7 @@ private struct HardwareSpecsCard: View {
             palette: palette
         ) {
             if let hw = hardware {
-                VStack(alignment: .leading, spacing: 7) {
+                VStack(alignment: .leading, spacing: 6) {
                     specRow(L10n.tr("hw.topology"), hw.isHybrid ? L10n.fmt("toolbar.threads_hybrid_fmt", hw.numPCores, hw.numECores, hw.numLogicalCores) : L10n.fmt("toolbar.threads_logical_fmt", hw.numLogicalCores))
                     specRow(L10n.tr("hw.tdp"), hw.tdpWatts > 0 ? String(format: "%.0f W", hw.tdpWatts) : "--")
                     specRow(
@@ -560,6 +716,15 @@ private struct HardwareSpecsCard: View {
                             format: "%@ / %@",
                             hw.pl1Watts > 0 ? String(format: "%.0f W", hw.pl1Watts) : "--",
                             hw.pl2Watts > 0 ? String(format: "%.0f W", hw.pl2Watts) : "--"
+                        )
+                    )
+                    specRow(
+                        L10n.tr("hw.pl_tau"),
+                        String(
+                            format: "%@ / %@ · %@",
+                            hw.pl1TauS > 0 ? formatTau(hw.pl1TauS) : "--",
+                            hw.pl2TauS > 0 ? formatTau(hw.pl2TauS) : "--",
+                            hw.plLocked ? L10n.tr("hw.pl_locked") : L10n.tr("hw.pl_unlocked")
                         )
                     )
                     specRow(
@@ -572,37 +737,55 @@ private struct HardwareSpecsCard: View {
                     )
                     specRow(L10n.tr("hw.tjmax"), "\(hw.tjMaxC) °C")
 
+                    if hw.hwpEnabled, hw.hwpHighest > 0 {
+                        let epp = latest?.hwpEpp ?? -1
+                        let eppLabel: String = {
+                            if epp < 0 { return "" }
+                            let descKey = epp < 64 ? "hw.hwp_epp_perf" : (epp < 170 ? "hw.hwp_epp_balanced" : "hw.hwp_epp_powersave")
+                            return L10n.fmt("hw.hwp_epp_fmt", epp, L10n.tr(descKey))
+                        }()
+                        specRow(
+                            L10n.tr("hw.hwp"),
+                            eppLabel.isEmpty
+                                ? L10n.fmt("hw.hwp_range_fmt", hw.hwpLowest, hw.hwpEfficient, hw.hwpGuaranteed, hw.hwpHighest)
+                                : eppLabel
+                        )
+                    }
+
                     Rectangle().fill(palette.dividerColor).frame(height: 1)
 
-                    Text(L10n.tr("hw.features"))
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                    HStack(spacing: 6) {
-                        featureTag("RAPL Pkg", enabled: hw.hasPkgPower)
+                    HStack(spacing: 5) {
+                        featureTag("RAPL", enabled: hw.hasPkgPower)
+                        featureTag("PSYS", enabled: hw.hasPsys)
                         featureTag("Vcore", enabled: hw.hasVoltage)
-                        featureTag("IMC BW", enabled: hw.hasMemBw)
+                        featureTag("IMC", enabled: hw.hasMemBw)
                         featureTag("TMA L1", enabled: hw.hasTmaL1)
                         featureTag("TMA L2", enabled: hw.hasTmaL2)
                     }
                 }
-                .frame(minHeight: 165, alignment: .top)
+                .frame(minHeight: 175, alignment: .top)
             } else {
                 Text(L10n.tr("kpi.awaiting"))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, minHeight: 165)
+                    .frame(maxWidth: .infinity, minHeight: 175)
             }
         }
+    }
+
+    private func formatTau(_ s: Double) -> String {
+        if s >= 1.0 { return String(format: "%.1fs", s) }
+        return String(format: "%.1fms", s * 1000.0)
     }
 
     private func specRow(_ label: String, _ value: String) -> some View {
         HStack {
             Text(label)
-                .font(.system(size: 11.5))
+                .font(.system(size: 11))
                 .foregroundStyle(.secondary)
             Spacer()
             Text(value)
-                .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                .font(.system(size: 11, weight: .semibold, design: .monospaced))
                 .monospacedDigit()
         }
     }
@@ -637,7 +820,7 @@ private struct TurboRatioTableCard: View {
                 Text(L10n.tr("hw.turbo.unavailable"))
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, minHeight: 165, alignment: .center)
+                    .frame(maxWidth: .infinity, minHeight: 175, alignment: .center)
             } else {
                 let maxRatio = Double(max(50, ratios.max() ?? 50))
                 VStack(alignment: .leading, spacing: 6) {
@@ -653,7 +836,7 @@ private struct TurboRatioTableCard: View {
                         )
                     }
                 }
-                .frame(minHeight: 165, alignment: .top)
+                .frame(minHeight: 175, alignment: .top)
             }
         }
     }
@@ -673,28 +856,56 @@ private struct ThrottleDiagnosticsCard: View {
             palette: palette
         ) {
             VStack(alignment: .leading, spacing: 8) {
-                diagRow(label: L10n.tr("throttle.thermal"), active: sample?.throttleThermal ?? false)
-                diagRow(label: L10n.tr("throttle.prochot"), active: sample?.throttleProchot ?? false)
-                diagRow(label: L10n.tr("throttle.power"), active: sample?.throttlePower ?? false)
-                diagRow(label: L10n.tr("throttle.current"), active: sample?.throttleCurrent ?? false)
-                diagRow(label: L10n.tr("throttle.vr_thermal"), active: sample?.throttleVrThermal ?? false)
+                diagRow(
+                    label: L10n.tr("throttle.thermal"),
+                    active: sample?.throttleThermal ?? false,
+                    logged: sample?.throttleLogThermal ?? false
+                )
+                diagRow(
+                    label: L10n.tr("throttle.prochot"),
+                    active: sample?.throttleProchot ?? false,
+                    logged: sample?.throttleLogProchot ?? false
+                )
+                diagRow(
+                    label: L10n.tr("throttle.power"),
+                    active: sample?.throttlePower ?? false,
+                    logged: sample?.throttleLogPower ?? false
+                )
+                diagRow(
+                    label: L10n.tr("throttle.current"),
+                    active: sample?.throttleCurrent ?? false,
+                    logged: sample?.throttleLogCurrent ?? false
+                )
+                diagRow(
+                    label: L10n.tr("throttle.vr_thermal"),
+                    active: sample?.throttleVrThermal ?? false,
+                    logged: sample?.throttleLogVrThermal ?? false
+                )
             }
-            .frame(minHeight: 155, alignment: .top)
+            .frame(minHeight: 165, alignment: .top)
         }
     }
 
-    private func diagRow(label: String, active: Bool) -> some View {
+    private func diagRow(label: String, active: Bool, logged: Bool) -> some View {
         let color = active ? palette.tempColor : palette.utilColor
-        return HStack {
+        let logColor = logged ? palette.powerColor : .secondary
+        return HStack(spacing: 8) {
             Circle().fill(color).frame(width: 7, height: 7)
             Text(label)
                 .font(.system(size: 11.5, weight: .medium))
             Spacer()
+            Text(logged ? L10n.tr("throttle.history_hit") : L10n.tr("throttle.history_none"))
+                .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                .foregroundStyle(logColor)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(logged ? palette.powerColor.opacity(0.15) : palette.chipBackground, in: Capsule())
+
             Text(active ? L10n.tr("throttle.active") : L10n.tr("throttle.clear"))
-                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                .font(.system(size: 10, weight: .semibold, design: .monospaced))
                 .foregroundStyle(color)
                 .padding(.horizontal, 8)
-                .padding(.vertical, 2.5)
+                .padding(.vertical, 2)
                 .background(color.opacity(0.14), in: Capsule())
         }
         .padding(.horizontal, 9)
@@ -734,12 +945,12 @@ private struct LocalHttpApiCard: View {
                     Text(L10n.tr("api.cli_subtitle"))
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
-                    Text("pcm · pcm-power · pcm-memory · pcm-core · pcm-msr · pcm-pcicfg")
-                        .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                    Text("pcm · pcm-power · pcm-memory · pcm-core · pcm-msr · pcm-pcicfg · pcm-latency · pcm-mmio · pcm-raw")
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
                         .foregroundStyle(palette.primaryAccent)
                 }
             }
-            .frame(minHeight: 155, alignment: .top)
+            .frame(minHeight: 165, alignment: .top)
         }
     }
 
@@ -788,6 +999,25 @@ private struct HorizontalBarRow: View {
     let unit: String
     let color: Color
     let palette: ThemePalette
+    let labelWidth: CGFloat
+
+    init(
+        label: String,
+        value: Double,
+        maxValue: Double,
+        unit: String,
+        color: Color,
+        palette: ThemePalette,
+        labelWidth: CGFloat = 72
+    ) {
+        self.label = label
+        self.value = value
+        self.maxValue = maxValue
+        self.unit = unit
+        self.color = color
+        self.palette = palette
+        self.labelWidth = labelWidth
+    }
 
     var body: some View {
         let valid = value >= 0 && value.isFinite
@@ -797,7 +1027,7 @@ private struct HorizontalBarRow: View {
             Text(label)
                 .font(.system(size: 10.5, weight: .medium))
                 .foregroundStyle(.secondary)
-                .frame(width: 72, alignment: .leading)
+                .frame(width: labelWidth, alignment: .leading)
                 .lineLimit(1)
 
             GeometryReader { geo in
@@ -815,7 +1045,7 @@ private struct HorizontalBarRow: View {
             Text(valid ? (unit == "%" ? String(format: "%.1f%%", value) : String(format: "%.2f %@", value, unit)) : "--")
                 .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                 .monospacedDigit()
-                .frame(width: 68, alignment: .trailing)
+                .frame(width: 78, alignment: .trailing)
         }
     }
 }

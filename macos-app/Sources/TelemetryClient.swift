@@ -124,13 +124,20 @@ final class TelemetryClient: @unchecked Sendable {
         store.helperRunning = sockExists
     }
 
-    func startDriverAndHelper(intervalMs: Int) {
+    func startDriverAndHelper(intervalMs: Int, pmuPreset: String = "default") {
         guard let scriptPath = Self.locateScript(named: "run-helper.sh") else {
             Task { @MainActor in
                 self.store.lastActionError = L10n.tr("error.script_not_found")
             }
             return
         }
+
+        let safePreset: String = {
+            switch pmuPreset {
+            case "branch", "cache_tlb", "memory_retired": return pmuPreset
+            default: return "default"
+            }
+        }()
 
         Task { @MainActor in
             self.store.stopDemoMode()
@@ -140,7 +147,7 @@ final class TelemetryClient: @unchecked Sendable {
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let escaped = scriptPath.replacingOccurrences(of: "'", with: "'\\''")
-            let shellCmd = "'\(escaped)' start \(intervalMs)"
+            let shellCmd = "'\(escaped)' start \(intervalMs) 9738 \(safePreset)"
             let appleCmd = shellCmd.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
             let osa = "do shell script \"\(appleCmd)\" with administrator privileges"
 
@@ -263,6 +270,11 @@ final class TelemetryClient: @unchecked Sendable {
         let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { return }
 
+        var rcvBuf: Int32 = 262_144
+        _ = withUnsafePointer(to: &rcvBuf) { ptr in
+            Darwin.setsockopt(fd, SOL_SOCKET, SO_RCVBUF, ptr, socklen_t(MemoryLayout<Int32>.size))
+        }
+
         var addr = sockaddr_un()
         addr.sun_family = sa_family_t(AF_UNIX)
         let pathBytes = Self.defaultSocketPath.utf8CString
@@ -304,7 +316,7 @@ final class TelemetryClient: @unchecked Sendable {
         }
 
         var buffer = Data()
-        var readBuf = [UInt8](repeating: 0, count: 16384)
+        var readBuf = [UInt8](repeating: 0, count: 65536)
 
         while isRunning() {
             let n = Darwin.read(fd, &readBuf, readBuf.count)

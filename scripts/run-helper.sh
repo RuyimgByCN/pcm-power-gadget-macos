@@ -4,6 +4,12 @@ set -euo pipefail
 ACTION="${1:-status}"
 INTERVAL_MS="${2:-1000}"
 HTTP_PORT="${3:-9738}"
+PMU_PRESET="${4:-default}"
+
+case "${PMU_PRESET}" in
+    default|branch|cache_tlb|memory_retired) ;;
+    *) PMU_PRESET="default" ;;
+esac
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PID_FILE="/tmp/pcm-power-gadget.pid"
@@ -54,7 +60,8 @@ case "${ACTION}" in
         stop_helper
 
         "${CORE_BIN}" --daemon --interval "${INTERVAL_MS}" --socket "${SOCK_PATH}" \
-            --http-port "${HTTP_PORT}" --pidfile "${PID_FILE}" --logfile "${LOG_FILE}"
+            --http-port "${HTTP_PORT}" --pmu-preset "${PMU_PRESET}" \
+            --pidfile "${PID_FILE}" --logfile "${LOG_FILE}"
 
         NEW_PID=""
         for _ in {1..30}; do
@@ -98,7 +105,7 @@ case "${ACTION}" in
         fi
         ;;
     *)
-        echo "Usage: $0 {start [interval_ms [http_port]]|stop|status}" >&2
+        echo "Usage: $0 {start [interval_ms [http_port [pmu_preset]]]|stop|status}" >&2
         exit 2
         ;;
 esac

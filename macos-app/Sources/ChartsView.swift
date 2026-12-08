@@ -89,8 +89,9 @@ struct PowerChartCard: View {
 
     private var yMax: Double {
         let maxData = samples.map { max($0.pkgW, max($0.iaW, max($0.gtW, $0.dramW))) }.max() ?? 30.0
+        let pl1 = (hardware?.pl1Watts ?? -1) > 0 ? (hardware?.pl1Watts ?? 0) : 0
         let pl2 = (hardware?.pl2Watts ?? -1) > 0 ? (hardware?.pl2Watts ?? 0) : 0
-        return max(25.0, ceil(max(maxData, pl2) / 10.0) * 10.0 + 5.0)
+        return max(25.0, ceil(max(maxData, max(pl1, pl2)) / 10.0) * 10.0 + 10.0)
     }
 
     private var xDomain: ClosedRange<Double> {
@@ -173,7 +174,7 @@ struct PowerChartCard: View {
                         RuleMark(y: .value("PL1", pl1))
                             .foregroundStyle(palette.pl1Color.opacity(0.75))
                             .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
-                            .annotation(position: .top, alignment: .trailing) {
+                            .annotation(position: .top, alignment: .trailing, spacing: 2) {
                                 Text(L10n.fmt("chart.rule.pl1_fmt", pl1))
                                     .font(.system(size: 9, weight: .medium, design: .monospaced))
                                     .foregroundStyle(palette.pl1Color)
@@ -200,7 +201,10 @@ struct PowerChartCard: View {
                         }
                     }
                 }
-                .clipped()
+                .chartPlotStyle { plotArea in
+                    plotArea.clipped()
+                }
+                .padding(.top, 4)
             }
         }
     }
@@ -218,7 +222,8 @@ struct FrequencyChartCard: View {
 
     private var yMax: Double {
         let maxData = samples.map { max($0.freqMaxGhz, max($0.freqPAvgGhz, $0.freqAllGhz)) }.max() ?? 4.5
-        return max(3.5, ceil(maxData * 2.0) / 2.0 + 0.5)
+        let nom = (hardware?.nominalGhz ?? 0) > 0 ? (hardware?.nominalGhz ?? 0) : 0
+        return max(3.5, ceil(max(maxData, nom) * 2.0) / 2.0 + 0.5)
     }
 
     private var xDomain: ClosedRange<Double> {
@@ -288,7 +293,7 @@ struct FrequencyChartCard: View {
                         RuleMark(y: .value("Base", nom))
                             .foregroundStyle(palette.baseClockColor.opacity(0.65))
                             .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
-                            .annotation(position: .top, alignment: .trailing) {
+                            .annotation(position: .top, alignment: .trailing, spacing: 2) {
                                 Text(L10n.fmt("chart.rule.base_fmt", nom))
                                     .font(.system(size: 9, weight: .medium, design: .monospaced))
                                     .foregroundStyle(palette.baseClockColor)
@@ -315,7 +320,10 @@ struct FrequencyChartCard: View {
                         }
                     }
                 }
-                .clipped()
+                .chartPlotStyle { plotArea in
+                    plotArea.clipped()
+                }
+                .padding(.top, 4)
             }
         }
     }
@@ -391,7 +399,7 @@ struct TemperatureChartCard: View {
                     RuleMark(y: .value("TjMax", tjMax))
                         .foregroundStyle(palette.tjMaxColor.opacity(0.75))
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
-                        .annotation(position: .top, alignment: .trailing) {
+                        .annotation(position: .top, alignment: .trailing, spacing: 2) {
                             Text(L10n.fmt("chart.rule.tjmax_fmt", Int(tjMax)))
                                 .font(.system(size: 9, weight: .medium, design: .monospaced))
                                 .foregroundStyle(palette.tjMaxColor)
@@ -403,7 +411,7 @@ struct TemperatureChartCard: View {
                 ])
                 .chartLegend(position: .bottom, spacing: 10)
                 .chartXScale(domain: xDomain)
-                .chartYScale(domain: 20...max(105.0, tjMax + 5.0))
+                .chartYScale(domain: 20...max(115.0, tjMax + 15.0))
                 .chartXAxis(.hidden)
                 .chartYAxis {
                     AxisMarks(position: .leading) { val in
@@ -415,7 +423,10 @@ struct TemperatureChartCard: View {
                         }
                     }
                 }
-                .clipped()
+                .chartPlotStyle { plotArea in
+                    plotArea.clipped()
+                }
+                .padding(.top, 4)
             }
         }
     }
@@ -491,7 +502,10 @@ struct UtilizationIPCChartCard: View {
                         }
                     }
                 }
-                .clipped()
+                .chartPlotStyle { plotArea in
+                    plotArea.clipped()
+                }
+                .padding(.top, 4)
             }
         }
     }

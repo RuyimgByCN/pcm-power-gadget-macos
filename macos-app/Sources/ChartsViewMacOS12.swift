@@ -298,8 +298,9 @@ struct PowerChartCard: View {
 
     private var yMax: Double {
         let maxData = samples.map { max($0.pkgW, max($0.iaW, max($0.gtW, $0.dramW))) }.max() ?? 30.0
+        let pl1 = (hardware?.pl1Watts ?? -1) > 0 ? (hardware?.pl1Watts ?? 0) : 0
         let pl2 = (hardware?.pl2Watts ?? -1) > 0 ? (hardware?.pl2Watts ?? 0) : 0
-        return max(25.0, ceil(max(maxData, pl2) / 10.0) * 10.0 + 5.0)
+        return max(25.0, ceil(max(maxData, max(pl1, pl2)) / 10.0) * 10.0 + 10.0)
     }
 
     var body: some View {
@@ -361,7 +362,8 @@ struct FrequencyChartCard: View {
 
     private var yMax: Double {
         let maxData = samples.map { max($0.freqMaxGhz, max($0.freqPAvgGhz, $0.freqAllGhz)) }.max() ?? 4.5
-        return max(3.5, ceil(maxData * 2.0) / 2.0 + 0.5)
+        let nom = (hardware?.nominalGhz ?? 0) > 0 ? (hardware?.nominalGhz ?? 0) : 0
+        return max(3.5, ceil(max(maxData, nom) * 2.0) / 2.0 + 0.5)
     }
 
     var body: some View {
@@ -456,7 +458,7 @@ struct TemperatureChartCard: View {
                 LegacyLineChartView(
                     series: allSeries,
                     yMin: 20,
-                    yMax: max(105.0, tjMax + 5.0),
+                    yMax: max(115.0, tjMax + 15.0),
                     yLabelFormatter: { "\(Int($0))°" },
                     ruleLine: rule
                 )

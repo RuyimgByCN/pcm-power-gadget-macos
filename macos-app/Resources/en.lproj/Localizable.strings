@@ -216,3 +216,60 @@
 "api.copy_curl" = "Copy curl";
 "api.cli_title" = "Bundled PCM CLI Utilities (build/bin/)";
 "api.cli_subtitle" = "Zero-dependency x86_64 binaries sharing PcmMsrDriver.kext";
+
+/* PSYS, Power Limits Tau, HWP & Sticky Throttle */
+"metric.psys" = "PSYS";
+"metric.epp" = "HWP EPP";
+"metric.gips" = "GIPS";
+"metric.core_ipc" = "Core IPC";
+"hw.pl_tau" = "PL1 / PL2 Tau";
+"hw.pl_locked" = "Locked";
+"hw.pl_unlocked" = "Unlocked";
+"hw.hwp" = "Speed Shift (HWP)";
+"hw.hwp_range_fmt" = "Min %d · Eff %d · Guar %d · Max %d";
+"hw.hwp_epp_fmt" = "EPP %d (%@)";
+"hw.hwp_epp_perf" = "Performance";
+"hw.hwp_epp_balanced" = "Balanced";
+"hw.hwp_epp_powersave" = "Power Save";
+"throttle.history_hit" = "LOGGED";
+"throttle.history_none" = "Never";
+
+/* Per-Core Detail Sheet */
+"percore.click_hint" = "Click any core card to inspect per-core TMA, C-States & GIPS";
+"percore.detail.title_fmt" = "%@%d · Physical Core %d";
+"percore.detail.metrics" = "Live Telemetry";
+"percore.detail.tma" = "Per-Core Topdown (TMA L1)";
+"percore.detail.cstates" = "Per-Core C-State Residency";
+"percore.detail.close" = "Close";
+
+/* Custom PMU Profiler */
+"pmu.title" = "Custom PMU Event Profiler";
+"pmu.subtitle" = "Program Core PMU Counters via PCM::CUSTOM_CORE_EVENTS";
+"pmu.preset.default" = "Default (L2/L3 + TMA)";
+"pmu.preset.branch" = "Branch Prediction";
+"pmu.preset.cache_tlb" = "L1D Cache & TLB Walks";
+"pmu.preset.memory_retired" = "Memory Hierarchy Hits";
+"pmu.preset.default.desc" = "Standard Intel PCM counters (L2/L3 Cache & Hardware Topdown TMA).";
+"pmu.preset.branch.desc" = "Measures all/conditional retired branches & branch mispredictions.";
+"pmu.preset.cache_tlb.desc" = "Measures L1D load hits/misses and hardware dTLB/iTLB page walks.";
+"pmu.preset.memory_retired.desc" = "Breaks down retired memory loads across L1, L2, L3 hits and DRAM misses.";
+"pmu.derived.branch_misp_fmt" = "Overall Mispred: %.2f%% · Cond Mispred: %.2f%%";
+"pmu.derived.l1d_hit_fmt" = "L1D Load Hit: %.2f%% · Page Walks: %.1f K/s";
+"pmu.derived.mem_mix_fmt" = "L1 %.1f%% · L2 %.1f%% · L3 %.1f%% · DRAM %.1f%%";
+
+/* Read-Only MSR & PCIe Inspector */
+"msr.title" = "Read-Only MSR Inspector";
+"msr.subtitle" = "Safe #GP-Protected rdmsr_carefully Query via 127.0.0.1";
+"msr.addr_placeholder" = "Hex MSR (e.g. 0x1A2)";
+"msr.core_fmt" = "Core %d";
+"msr.read_btn" = "Read MSR";
+"msr.presets" = "Common MSRs";
+"msr.need_helper" = "Start live telemetry helper (port 9738) to query live MSRs.";
+"msr.demo_hint" = "MSR inspection requires live hardware mode with root helper running.";
+"msr.hi_lo_fmt" = "HI32 %@ · LO32 %@ · DEC %llu";
+
+"pcie.title" = "PCIe Device Browser";
+"pcie.subtitle" = "Live IOKit IOPCIDevice Enumeration (No Root Required)";
+"pcie.search_placeholder" = "Filter by name, vendor, ID or bus...";
+"pcie.refresh" = "Refresh";
+"pcie.count_fmt" = "%d devices";

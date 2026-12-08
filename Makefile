@@ -84,6 +84,9 @@ PCM_MEMORY_CLI := $(BIN_DIR)/pcm-memory
 PCM_CORE_CLI := $(BIN_DIR)/pcm-core
 PCM_MSR_CLI := $(BIN_DIR)/pcm-msr
 PCM_PCICFG_CLI := $(BIN_DIR)/pcm-pcicfg
+PCM_LATENCY_CLI := $(BIN_DIR)/pcm-latency
+PCM_MMIO_CLI := $(BIN_DIR)/pcm-mmio
+PCM_RAW_CLI := $(BIN_DIR)/pcm-raw
 GADGET_CORE := $(BIN_DIR)/pcm-gadget-core
 
 CLI_LDFLAGS := -arch x86_64 -isysroot $(SDKROOT) -mmacosx-version-min=$(MIN_MACOS_C) -L$(LIB_DIR) -lPcmMsr \
@@ -93,7 +96,7 @@ CLI_LDFLAGS := -arch x86_64 -isysroot $(SDKROOT) -mmacosx-version-min=$(MIN_MACO
 # ---------------------------------------------------------------------------
 # 4. Native macOS GUI App: PCM Power Gadget.app (macOS 14+ & macOS 12+)
 # ---------------------------------------------------------------------------
-APP_VERSION := 2.2.0
+APP_VERSION := 2.3.0
 APP_BUNDLE := $(BUILD_DIR)/PCM Power Gadget.app
 APP_BUNDLE_MACOS12 := $(BUILD_DIR)/macos12/PCM Power Gadget.app
 APP_STAMP := $(OBJ_DIR)/app.built
@@ -106,6 +109,7 @@ APP_SHARED_SRCS := \
 	$(APP_DIR)/Sources/Theme.swift \
 	$(APP_DIR)/Sources/TelemetryModels.swift \
 	$(APP_DIR)/Sources/TelemetryClient.swift \
+	$(APP_DIR)/Sources/HardwareInspector.swift \
 	$(APP_DIR)/Sources/AnalysisViews.swift \
 	$(APP_DIR)/Sources/DashboardView.swift
 APP_SRCS := \
@@ -188,11 +192,17 @@ $(PCM_STATIC_LIB): $(PCM_COMMON_OBJS)
 	ar rcs $@ $^
 
 # --- CLI Tools ---
-cli: $(PCM_CLI) $(PCM_POWER_CLI) $(PCM_MEMORY_CLI) $(PCM_CORE_CLI) $(PCM_MSR_CLI) $(PCM_PCICFG_CLI)
+cli: $(PCM_CLI) $(PCM_POWER_CLI) $(PCM_MEMORY_CLI) $(PCM_CORE_CLI) $(PCM_MSR_CLI) $(PCM_PCICFG_CLI) $(PCM_LATENCY_CLI) $(PCM_MMIO_CLI) $(PCM_RAW_CLI)
 
 $(PCM_CLI): $(PCM_SRC)/pcm.cpp $(PCM_STATIC_LIB) $(PCM_MSR_DYLIB) $(PATCH_STAMP)
 	@mkdir -p $(dir $@)
 	$(CXX) $(PCM_CXXFLAGS) $< $(PCM_STATIC_LIB) $(CLI_LDFLAGS) -o $@
+
+$(PCM_RAW_CLI): $(PCM_SRC)/pcm-raw.cpp $(PCM_SRC)/event-resolver.cpp $(PCM_SRC)/simdjson/singleheader/simdjson.cpp $(PCM_STATIC_LIB) $(PCM_MSR_DYLIB) $(PATCH_STAMP)
+	@mkdir -p $(dir $@)
+	$(CXX) $(PCM_CXXFLAGS) -I$(PCM_SRC)/simdjson/singleheader \
+		$(PCM_SRC)/pcm-raw.cpp $(PCM_SRC)/event-resolver.cpp $(PCM_SRC)/simdjson/singleheader/simdjson.cpp \
+		$(PCM_STATIC_LIB) $(CLI_LDFLAGS) -o $@
 
 $(BIN_DIR)/pcm-%: $(PCM_SRC)/pcm-%.cpp $(PCM_STATIC_LIB) $(PCM_MSR_DYLIB) $(PATCH_STAMP)
 	@mkdir -p $(dir $@)

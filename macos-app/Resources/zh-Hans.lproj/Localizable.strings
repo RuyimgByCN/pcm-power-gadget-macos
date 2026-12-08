@@ -216,3 +216,60 @@
 "api.copy_curl" = "复制 curl";
 "api.cli_title" = "附带 Intel PCM 命令行工具（build/bin/）";
 "api.cli_subtitle" = "共用 PcmMsrDriver.kext 驱动的原生 x86_64 命令行工具集";
+
+/* PSYS、功耗墙 Tau、HWP 与撞墙历史 */
+"metric.psys" = "PSYS";
+"metric.epp" = "HWP EPP";
+"metric.gips" = "GIPS";
+"metric.core_ipc" = "核心 IPC";
+"hw.pl_tau" = "PL1 / PL2 时间窗";
+"hw.pl_locked" = "已锁定";
+"hw.pl_unlocked" = "未锁定";
+"hw.hwp" = "Speed Shift (HWP)";
+"hw.hwp_range_fmt" = "最低 %d · 能效 %d · 保证 %d · 最高 %d";
+"hw.hwp_epp_fmt" = "EPP %d (%@)";
+"hw.hwp_epp_perf" = "性能优先";
+"hw.hwp_epp_balanced" = "均衡";
+"hw.hwp_epp_powersave" = "节能优先";
+"throttle.history_hit" = "曾触发";
+"throttle.history_none" = "未触发";
+
+/* 逐核详情弹窗 */
+"percore.click_hint" = "点击任意核心卡片可下钻查看单核 TMA、C-State 与 GIPS";
+"percore.detail.title_fmt" = "%@%d · 物理核心 %d";
+"percore.detail.metrics" = "实时关键指标";
+"percore.detail.tma" = "单核 Topdown 瓶颈 (TMA L1)";
+"percore.detail.cstates" = "单核 C-State 睡眠深度";
+"percore.detail.close" = "关闭";
+
+/* 自定义 PMU 事件分析 */
+"pmu.title" = "自定义 PMU 事件预设剖析";
+"pmu.subtitle" = "基于 PCM::CUSTOM_CORE_EVENTS 切换核心性能计数器";
+"pmu.preset.default" = "默认模式 (L2/L3 + TMA)";
+"pmu.preset.branch" = "分支预测失败分析";
+"pmu.preset.cache_tlb" = "L1D 缓存与 TLB 页表";
+"pmu.preset.memory_retired" = "各级缓存与内存负载命中";
+"pmu.preset.default.desc" = "标准 Intel PCM 模式（包含 L2/L3 缓存命中率与 Topdown TMA）。";
+"pmu.preset.branch.desc" = "统计全部与条件分支指令数及分支预测失败次数。";
+"pmu.preset.cache_tlb.desc" = "统计 L1 数据缓存读取命中/未命中与 dTLB / iTLB 页表遍历。";
+"pmu.preset.memory_retired.desc" = "拆解已退休内存读取在 L1 / L2 / L3 命中与 DRAM 访问占比。";
+"pmu.derived.branch_misp_fmt" = "总分支误预测率：%.2f%% · 条件分支误预测率：%.2f%%";
+"pmu.derived.l1d_hit_fmt" = "L1D 读取命中率：%.2f%% · TLB 遍历：%.1f K/s";
+"pmu.derived.mem_mix_fmt" = "L1 %.1f%% · L2 %.1f%% · L3 %.1f%% · DRAM %.1f%%";
+
+/* 只读 MSR 与 PCIe 设备浏览器 */
+"msr.title" = "只读 MSR 寄存器查询";
+"msr.subtitle" = "通过 127.0.0.1 调用内核 #GP 保护接口 rdmsr_carefully 读取";
+"msr.addr_placeholder" = "十六进制地址 (如 0x1A2)";
+"msr.core_fmt" = "核心 %d";
+"msr.read_btn" = "读取 MSR";
+"msr.presets" = "常用寄存器";
+"msr.need_helper" = "请先启动实时硬件采集服务（9738 端口）后再查询。";
+"msr.demo_hint" = "MSR 只读查询需处于真实硬件采集模式并运行后台服务。";
+"msr.hi_lo_fmt" = "高32位 %@ · 低32位 %@ · 十进制 %llu";
+
+"pcie.title" = "PCIe 设备浏览器";
+"pcie.subtitle" = "通过 IOKit 实时枚举本机 IOPCIDevice（无需 root 权限）";
+"pcie.search_placeholder" = "按设备名、厂商、VID/DID 或总线过滤...";
+"pcie.refresh" = "刷新";
+"pcie.count_fmt" = "共 %d 个设备";
