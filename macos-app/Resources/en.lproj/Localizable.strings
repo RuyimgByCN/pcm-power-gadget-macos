@@ -31,6 +31,15 @@
 "toolbar.threads_hybrid_fmt" = "%dP + %dE (%d Threads)";
 "toolbar.threads_logical_fmt" = "%d Logical CPUs";
 "toolbar.base_ghz_fmt" = "Base %.2f GHz";
+"toolbar.theme.label" = "Theme";
+"toolbar.theme.help" = "Switch appearance theme";
+
+/* Themes */
+"theme.system" = "System";
+"theme.obsidian" = "Obsidian Dark";
+"theme.intel" = "Intel Classic";
+"theme.cyber" = "Cyberpunk Neon";
+"theme.nord" = "Nordic Light";
 
 /* Connection Status */
 "status.disconnected" = "Disconnected";
@@ -102,6 +111,7 @@
 "chart.rule.base_fmt" = "Base %.1fGHz";
 "chart.rule.tjmax_fmt" = "TjMax %d°C";
 "chart.rule.pl1_fmt" = "PL1 %.0fW";
+"chart.empty" = "Waiting for telemetry data…";
 
 /* Per-Core Monitor */
 "percore.empty" = "No core telemetry received yet. Start hardware monitoring or enable Demo preview.";
@@ -109,6 +119,7 @@
 "percore.group.p_cores" = "Performance Cores (P-Core Threads)";
 "percore.group.e_cores" = "Efficiency Cores (E-Core Atom)";
 "percore.core_label_fmt" = "Core %d";
+"percore.summary_fmt" = "Avg %.2f GHz · Peak %.2f GHz · Max %.0f°C";
 
 /* Footer */
 "footer.driver_fmt" = "Driver: %@";

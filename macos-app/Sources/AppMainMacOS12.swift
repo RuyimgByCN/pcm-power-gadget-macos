@@ -8,10 +8,12 @@ final class AppCoordinator: ObservableObject {
 
     let store = TelemetryStore()
     let client: TelemetryClient
+    let themeManager = ThemeManager.shared
 
     private init() {
         self.client = TelemetryClient(store: store)
         self.client.start()
+        self.themeManager.applyWindowAppearance()
     }
 }
 
@@ -22,8 +24,12 @@ struct PCMPowerGadgetApp: App {
 
     var body: some Scene {
         WindowGroup(L10n.tr("app.title")) {
-            DashboardView(store: coordinator.store, client: coordinator.client)
-                .frame(minWidth: 980, idealWidth: 1140, minHeight: 680, idealHeight: 780)
+            DashboardView(
+                store: coordinator.store,
+                client: coordinator.client,
+                themeManager: coordinator.themeManager
+            )
+            .frame(minWidth: 980, idealWidth: 1180, minHeight: 680, idealHeight: 800)
         }
     }
 }
@@ -36,6 +42,9 @@ final class LegacyAppDelegate: NSObject, NSApplicationDelegate {
     private var fallbackWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let coordinator = AppCoordinator.shared
+        coordinator.themeManager.applyWindowAppearance()
+
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = item.button {
             button.title = "⚡ PCM"
@@ -45,7 +54,6 @@ final class LegacyAppDelegate: NSObject, NSApplicationDelegate {
         }
         self.statusItem = item
 
-        let coordinator = AppCoordinator.shared
         let pop = NSPopover()
         pop.behavior = .transient
         pop.animates = true
@@ -53,6 +61,7 @@ final class LegacyAppDelegate: NSObject, NSApplicationDelegate {
             rootView: MenuBarPopoverViewMacOS12(
                 store: coordinator.store,
                 client: coordinator.client,
+                themeManager: coordinator.themeManager,
                 openMainWindow: { [weak self] in
                     self?.openMainWindow()
                 }
@@ -108,10 +117,15 @@ final class LegacyAppDelegate: NSObject, NSApplicationDelegate {
         }
 
         let coordinator = AppCoordinator.shared
-        let rootView = DashboardView(store: coordinator.store, client: coordinator.client)
-            .frame(minWidth: 980, idealWidth: 1140, minHeight: 680, idealHeight: 780)
+        let rootView = DashboardView(
+            store: coordinator.store,
+            client: coordinator.client,
+            themeManager: coordinator.themeManager
+        )
+        .frame(minWidth: 980, idealWidth: 1180, minHeight: 680, idealHeight: 800)
+
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 1140, height: 780),
+            contentRect: NSRect(x: 0, y: 0, width: 1180, height: 800),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
@@ -128,17 +142,33 @@ final class LegacyAppDelegate: NSObject, NSApplicationDelegate {
 private struct MenuBarPopoverViewMacOS12: View {
     @ObservedObject var store: TelemetryStore
     let client: TelemetryClient
+    @ObservedObject var themeManager: ThemeManager
     let openMainWindow: () -> Void
+
+    private var palette: ThemePalette {
+        themeManager.palette
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(L10n.tr("app.title"))
-                    .font(.system(size: 13, weight: .semibold))
+                HStack(spacing: 6) {
+                    Image(systemName: "bolt.circle.fill")
+                        .font(.system(size: 14))
+                        .foregroundStyle(palette.powerColor)
+                    Text(L10n.tr("app.title"))
+                        .font(.system(size: 13, weight: .semibold))
+                }
                 Spacer()
                 Text(store.connectionState.label)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(store.connectionState.isLive ? .green : .secondary)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(store.connectionState.isLive ? palette.utilColor : .secondary)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(
+                        (store.connectionState.isLive ? palette.utilColor : Color.secondary).opacity(0.14),
+                        in: Capsule()
+                    )
             }
 
             Divider()
@@ -148,28 +178,33 @@ private struct MenuBarPopoverViewMacOS12: View {
                     metricRow(
                         label: L10n.tr("menubar.package_power"),
                         value: s.pkgW >= 0 ? String(format: "%.2f W", s.pkgW) : "--",
+                        color: palette.powerColor,
                         bold: true
                     )
                     metricRow(
                         label: L10n.tr("menubar.all_core_freq"),
                         value: String(format: "%.2f GHz", s.freqAllGhz),
+                        color: palette.freqColor,
                         bold: true
                     )
                     if s.freqPAvgGhz >= 0 && s.freqEAvgGhz >= 0 {
                         metricRow(
                             label: L10n.tr("menubar.pe_avg"),
                             value: String(format: "%.2f / %.2f GHz", s.freqPAvgGhz, s.freqEAvgGhz),
+                            color: .primary,
                             bold: false
                         )
                     }
                     metricRow(
                         label: L10n.tr("menubar.package_temp"),
                         value: s.pkgTempC > 0 ? String(format: "%.0f °C", s.pkgTempC) : "--",
+                        color: palette.tempColor,
                         bold: true
                     )
                     metricRow(
                         label: L10n.tr("menubar.util_ipc"),
                         value: String(format: "%.1f%% · %.2f", s.utilPct, s.ipc),
+                        color: palette.utilColor,
                         bold: false
                     )
                 }
@@ -183,10 +218,40 @@ private struct MenuBarPopoverViewMacOS12: View {
             Divider()
 
             HStack {
+                Text(L10n.tr("toolbar.theme.label"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Menu {
+                    ForEach(AppTheme.allCases) { theme in
+                        Button {
+                            themeManager.current = theme
+                        } label: {
+                            if theme == themeManager.current {
+                                Label(theme.localizedName, systemImage: "checkmark")
+                            } else {
+                                Text(theme.localizedName)
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "paintpalette.fill")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(palette.primaryAccent)
+                        Text(themeManager.current.localizedName)
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                }
+                .menuStyle(.borderedButton)
+            }
+
+            HStack {
                 Button(L10n.tr("menubar.open_dashboard")) {
                     openMainWindow()
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(palette.primaryAccent)
 
                 if !store.connectionState.isLive {
                     Button(L10n.tr("menubar.start")) {
@@ -205,16 +270,20 @@ private struct MenuBarPopoverViewMacOS12: View {
             }
         }
         .padding(12)
-        .frame(width: 280)
+        .frame(width: 295)
+        .background(palette.windowBackground)
+        .preferredColorScheme(themeManager.current.preferredColorScheme)
     }
 
-    private func metricRow(label: String, value: String, bold: Bool) -> some View {
+    private func metricRow(label: String, value: String, color: Color, bold: Bool) -> some View {
         HStack {
             Text(label)
                 .foregroundStyle(.secondary)
             Spacer()
             Text(value)
                 .font(.system(size: 12, weight: bold ? .semibold : .regular, design: .monospaced))
+                .monospacedDigit()
+                .foregroundStyle(color)
         }
     }
 }

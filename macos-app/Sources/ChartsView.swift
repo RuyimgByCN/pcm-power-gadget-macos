@@ -4,47 +4,83 @@ import SwiftUI
 struct ChartCardContainer<Content: View>: View {
     let title: String
     let subtitle: String
+    let icon: String
     let badgeText: String
     let badgeColor: Color
+    let palette: ThemePalette
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 10) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(badgeColor.opacity(0.14))
+                        .frame(width: 28, height: 28)
+                    Image(systemName: icon)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(badgeColor)
+                }
+
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .font(.system(size: 13, weight: .semibold))
                     Text(subtitle)
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
+
                 Spacer()
+
                 Text(badgeText)
                     .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
+                    .monospacedDigit()
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
                     .background(badgeColor.opacity(0.16), in: Capsule())
+                    .overlay(
+                        Capsule().strokeBorder(badgeColor.opacity(0.28), lineWidth: 0.75)
+                    )
                     .foregroundStyle(badgeColor)
             }
 
             content()
-                .frame(height: 175)
+                .frame(height: 178)
         }
         .padding(14)
         .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.65))
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(palette.cardBackground)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(palette.cardBorder, lineWidth: 1)
         )
+        .shadow(color: palette.cardShadow, radius: 8, x: 0, y: 3)
+    }
+}
+
+private struct ChartEmptyStateView: View {
+    let accent: Color
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "waveform.path.ecg")
+                .font(.system(size: 22, weight: .medium))
+                .foregroundStyle(accent.opacity(0.65))
+            Text(L10n.tr("chart.empty"))
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
 struct PowerChartCard: View {
     let samples: [TelemetrySample]
     let hardware: HardwareInfo?
+    let palette: ThemePalette
 
     private var currentPkgText: String {
         guard let last = samples.last, last.pkgW >= 0 else { return "-- W" }
@@ -66,87 +102,93 @@ struct PowerChartCard: View {
         return ChartCardContainer(
             title: L10n.tr("chart.power.title"),
             subtitle: L10n.tr("chart.power.subtitle"),
+            icon: "bolt.fill",
             badgeText: currentPkgText,
-            badgeColor: .orange
+            badgeColor: palette.powerColor,
+            palette: palette
         ) {
-            Chart {
-                ForEach(samples) { s in
-                    if s.pkgW >= 0 {
-                        AreaMark(
-                            x: .value("Time", s.elapsedS),
-                            y: .value("Watts", s.pkgW),
-                            series: .value("Domain", sPkg)
-                        )
-                        .foregroundStyle(
-                            LinearGradient(
-                                colors: [Color.orange.opacity(0.28), Color.orange.opacity(0.02)],
-                                startPoint: .top,
-                                endPoint: .bottom
+            if samples.isEmpty {
+                ChartEmptyStateView(accent: palette.powerColor)
+            } else {
+                Chart {
+                    ForEach(samples) { s in
+                        if s.pkgW >= 0 {
+                            AreaMark(
+                                x: .value("Time", s.elapsedS),
+                                y: .value("Watts", s.pkgW),
+                                series: .value("Domain", sPkg)
                             )
-                        )
-                        LineMark(
-                            x: .value("Time", s.elapsedS),
-                            y: .value("Watts", s.pkgW),
-                            series: .value("Domain", sPkg)
-                        )
-                        .foregroundStyle(by: .value("Domain", sPkg))
-                        .lineStyle(StrokeStyle(lineWidth: 2.0))
-                    }
-                    if s.iaW >= 0 {
-                        LineMark(
-                            x: .value("Time", s.elapsedS),
-                            y: .value("Watts", s.iaW),
-                            series: .value("Domain", sIA)
-                        )
-                        .foregroundStyle(by: .value("Domain", sIA))
-                        .lineStyle(StrokeStyle(lineWidth: 1.6))
-                    }
-                    if s.gtW >= 0 {
-                        LineMark(
-                            x: .value("Time", s.elapsedS),
-                            y: .value("Watts", s.gtW),
-                            series: .value("Domain", sGT)
-                        )
-                        .foregroundStyle(by: .value("Domain", sGT))
-                        .lineStyle(StrokeStyle(lineWidth: 1.4))
-                    }
-                    if s.dramW >= 0 {
-                        LineMark(
-                            x: .value("Time", s.elapsedS),
-                            y: .value("Watts", s.dramW),
-                            series: .value("Domain", sDRAM)
-                        )
-                        .foregroundStyle(by: .value("Domain", sDRAM))
-                        .lineStyle(StrokeStyle(lineWidth: 1.4))
-                    }
-                }
-
-                if let pl1 = hardware?.pl1Watts, pl1 > 0 {
-                    RuleMark(y: .value("PL1", pl1))
-                        .foregroundStyle(Color.yellow.opacity(0.7))
-                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
-                        .annotation(position: .top, alignment: .trailing) {
-                            Text(L10n.fmt("chart.rule.pl1_fmt", pl1))
-                                .font(.system(size: 9, weight: .medium, design: .monospaced))
-                                .foregroundStyle(.yellow)
+                            .foregroundStyle(
+                                LinearGradient(
+                                    colors: [palette.powerColor.opacity(0.28), palette.powerColor.opacity(0.02)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            LineMark(
+                                x: .value("Time", s.elapsedS),
+                                y: .value("Watts", s.pkgW),
+                                series: .value("Domain", sPkg)
+                            )
+                            .foregroundStyle(by: .value("Domain", sPkg))
+                            .lineStyle(StrokeStyle(lineWidth: 2.0))
                         }
+                        if s.iaW >= 0 {
+                            LineMark(
+                                x: .value("Time", s.elapsedS),
+                                y: .value("Watts", s.iaW),
+                                series: .value("Domain", sIA)
+                            )
+                            .foregroundStyle(by: .value("Domain", sIA))
+                            .lineStyle(StrokeStyle(lineWidth: 1.6))
+                        }
+                        if s.gtW >= 0 {
+                            LineMark(
+                                x: .value("Time", s.elapsedS),
+                                y: .value("Watts", s.gtW),
+                                series: .value("Domain", sGT)
+                            )
+                            .foregroundStyle(by: .value("Domain", sGT))
+                            .lineStyle(StrokeStyle(lineWidth: 1.4))
+                        }
+                        if s.dramW >= 0 {
+                            LineMark(
+                                x: .value("Time", s.elapsedS),
+                                y: .value("Watts", s.dramW),
+                                series: .value("Domain", sDRAM)
+                            )
+                            .foregroundStyle(by: .value("Domain", sDRAM))
+                            .lineStyle(StrokeStyle(lineWidth: 1.4))
+                        }
+                    }
+
+                    if let pl1 = hardware?.pl1Watts, pl1 > 0 {
+                        RuleMark(y: .value("PL1", pl1))
+                            .foregroundStyle(palette.pl1Color.opacity(0.75))
+                            .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                            .annotation(position: .top, alignment: .trailing) {
+                                Text(L10n.fmt("chart.rule.pl1_fmt", pl1))
+                                    .font(.system(size: 9, weight: .medium, design: .monospaced))
+                                    .foregroundStyle(palette.pl1Color)
+                            }
+                    }
                 }
-            }
-            .chartForegroundStyleScale([
-                sPkg: Color.orange,
-                sIA: Color.cyan,
-                sGT: Color.purple,
-                sDRAM: Color.mint
-            ])
-            .chartLegend(position: .bottom, spacing: 10)
-            .chartYScale(domain: 0...yMax)
-            .chartXAxis(.hidden)
-            .chartYAxis {
-                AxisMarks(position: .leading) { val in
-                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 3]))
-                    AxisValueLabel {
-                        if let v = val.as(Double.self) {
-                            Text("\(Int(v))W").font(.system(size: 9, design: .monospaced))
+                .chartForegroundStyleScale([
+                    sPkg: palette.powerColor,
+                    sIA: palette.iaColor,
+                    sGT: palette.gtColor,
+                    sDRAM: palette.dramColor
+                ])
+                .chartLegend(position: .bottom, spacing: 10)
+                .chartYScale(domain: 0...yMax)
+                .chartXAxis(.hidden)
+                .chartYAxis {
+                    AxisMarks(position: .leading) { val in
+                        AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 3]))
+                        AxisValueLabel {
+                            if let v = val.as(Double.self) {
+                                Text("\(Int(v))W").font(.system(size: 9, design: .monospaced))
+                            }
                         }
                     }
                 }
@@ -158,6 +200,7 @@ struct PowerChartCard: View {
 struct FrequencyChartCard: View {
     let samples: [TelemetrySample]
     let hardware: HardwareInfo?
+    let palette: ThemePalette
 
     private var currentFreqText: String {
         guard let last = samples.last else { return "-- GHz" }
@@ -178,74 +221,80 @@ struct FrequencyChartCard: View {
         return ChartCardContainer(
             title: L10n.tr("chart.freq.title"),
             subtitle: hardware?.isHybrid == true ? L10n.tr("chart.freq.subtitle_hybrid") : L10n.tr("chart.freq.subtitle_standard"),
+            icon: "speedometer",
             badgeText: currentFreqText,
-            badgeColor: .cyan
+            badgeColor: palette.freqColor,
+            palette: palette
         ) {
-            Chart {
-                ForEach(samples) { s in
-                    if s.freqPAvgGhz >= 0 {
-                        LineMark(
-                            x: .value("Time", s.elapsedS),
-                            y: .value("GHz", s.freqPAvgGhz),
-                            series: .value("Clock", sP)
-                        )
-                        .foregroundStyle(by: .value("Clock", sP))
-                        .lineStyle(StrokeStyle(lineWidth: 2.0))
-                    } else {
-                        LineMark(
-                            x: .value("Time", s.elapsedS),
-                            y: .value("GHz", s.freqAllGhz),
-                            series: .value("Clock", sAll)
-                        )
-                        .foregroundStyle(by: .value("Clock", sAll))
-                        .lineStyle(StrokeStyle(lineWidth: 2.0))
-                    }
-
-                    if s.freqEAvgGhz >= 0 {
-                        LineMark(
-                            x: .value("Time", s.elapsedS),
-                            y: .value("GHz", s.freqEAvgGhz),
-                            series: .value("Clock", sE)
-                        )
-                        .foregroundStyle(by: .value("Clock", sE))
-                        .lineStyle(StrokeStyle(lineWidth: 1.8))
-                    }
-
-                    LineMark(
-                        x: .value("Time", s.elapsedS),
-                        y: .value("GHz", s.freqMaxGhz),
-                        series: .value("Clock", sPeak)
-                    )
-                    .foregroundStyle(by: .value("Clock", sPeak))
-                    .lineStyle(StrokeStyle(lineWidth: 1.3, dash: [3, 2]))
-                }
-
-                if let nom = hardware?.nominalGhz, nom > 0 {
-                    RuleMark(y: .value("Base", nom))
-                        .foregroundStyle(Color.secondary.opacity(0.6))
-                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
-                        .annotation(position: .top, alignment: .trailing) {
-                            Text(L10n.fmt("chart.rule.base_fmt", nom))
-                                .font(.system(size: 9, weight: .medium, design: .monospaced))
-                                .foregroundStyle(.secondary)
+            if samples.isEmpty {
+                ChartEmptyStateView(accent: palette.freqColor)
+            } else {
+                Chart {
+                    ForEach(samples) { s in
+                        if s.freqPAvgGhz >= 0 {
+                            LineMark(
+                                x: .value("Time", s.elapsedS),
+                                y: .value("GHz", s.freqPAvgGhz),
+                                series: .value("Clock", sP)
+                            )
+                            .foregroundStyle(by: .value("Clock", sP))
+                            .lineStyle(StrokeStyle(lineWidth: 2.0))
+                        } else {
+                            LineMark(
+                                x: .value("Time", s.elapsedS),
+                                y: .value("GHz", s.freqAllGhz),
+                                series: .value("Clock", sAll)
+                            )
+                            .foregroundStyle(by: .value("Clock", sAll))
+                            .lineStyle(StrokeStyle(lineWidth: 2.0))
                         }
+
+                        if s.freqEAvgGhz >= 0 {
+                            LineMark(
+                                x: .value("Time", s.elapsedS),
+                                y: .value("GHz", s.freqEAvgGhz),
+                                series: .value("Clock", sE)
+                            )
+                            .foregroundStyle(by: .value("Clock", sE))
+                            .lineStyle(StrokeStyle(lineWidth: 1.8))
+                        }
+
+                        LineMark(
+                            x: .value("Time", s.elapsedS),
+                            y: .value("GHz", s.freqMaxGhz),
+                            series: .value("Clock", sPeak)
+                        )
+                        .foregroundStyle(by: .value("Clock", sPeak))
+                        .lineStyle(StrokeStyle(lineWidth: 1.3, dash: [3, 2]))
+                    }
+
+                    if let nom = hardware?.nominalGhz, nom > 0 {
+                        RuleMark(y: .value("Base", nom))
+                            .foregroundStyle(palette.baseClockColor.opacity(0.65))
+                            .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                            .annotation(position: .top, alignment: .trailing) {
+                                Text(L10n.fmt("chart.rule.base_fmt", nom))
+                                    .font(.system(size: 9, weight: .medium, design: .monospaced))
+                                    .foregroundStyle(palette.baseClockColor)
+                            }
+                    }
                 }
-            }
-            .chartForegroundStyleScale([
-                sP: Color.blue,
-                sE: Color.teal,
-                sAll: Color.cyan,
-                sPeak: Color.yellow
-            ])
-            .chartLegend(position: .bottom, spacing: 10)
-            .chartYScale(domain: 0...yMax)
-            .chartXAxis(.hidden)
-            .chartYAxis {
-                AxisMarks(position: .leading) { val in
-                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 3]))
-                    AxisValueLabel {
-                        if let v = val.as(Double.self) {
-                            Text(String(format: "%.1f", v)).font(.system(size: 9, design: .monospaced))
+                .chartForegroundStyleScale([
+                    sP: palette.pCoreColor,
+                    sE: palette.eCoreColor,
+                    sAll: palette.freqColor,
+                    sPeak: palette.peakColor
+                ])
+                .chartLegend(position: .bottom, spacing: 10)
+                .chartYScale(domain: 0...yMax)
+                .chartXAxis(.hidden)
+                .chartYAxis {
+                    AxisMarks(position: .leading) { val in
+                        AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 3]))
+                        AxisValueLabel {
+                            if let v = val.as(Double.self) {
+                                Text(String(format: "%.1f", v)).font(.system(size: 9, design: .monospaced))
+                            }
                         }
                     }
                 }
@@ -257,6 +306,7 @@ struct FrequencyChartCard: View {
 struct TemperatureChartCard: View {
     let samples: [TelemetrySample]
     let hardware: HardwareInfo?
+    let palette: ThemePalette
 
     private var currentTempText: String {
         guard let last = samples.last, last.pkgTempC > 0 else { return "-- °C" }
@@ -274,62 +324,68 @@ struct TemperatureChartCard: View {
         return ChartCardContainer(
             title: L10n.tr("chart.temp.title"),
             subtitle: L10n.fmt("chart.temp.subtitle_fmt", Int(tjMax)),
+            icon: "thermometer",
             badgeText: currentTempText,
-            badgeColor: .red
+            badgeColor: palette.tempColor,
+            palette: palette
         ) {
-            Chart {
-                ForEach(samples) { s in
-                    AreaMark(
-                        x: .value("Time", s.elapsedS),
-                        y: .value("Temp", s.pkgTempC),
-                        series: .value("Sensor", sPkg)
-                    )
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [Color.red.opacity(0.25), Color.red.opacity(0.02)],
-                            startPoint: .top,
-                            endPoint: .bottom
+            if samples.isEmpty {
+                ChartEmptyStateView(accent: palette.tempColor)
+            } else {
+                Chart {
+                    ForEach(samples) { s in
+                        AreaMark(
+                            x: .value("Time", s.elapsedS),
+                            y: .value("Temp", s.pkgTempC),
+                            series: .value("Sensor", sPkg)
                         )
-                    )
-                    LineMark(
-                        x: .value("Time", s.elapsedS),
-                        y: .value("Temp", s.pkgTempC),
-                        series: .value("Sensor", sPkg)
-                    )
-                    .foregroundStyle(by: .value("Sensor", sPkg))
-                    .lineStyle(StrokeStyle(lineWidth: 2.0))
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [palette.tempColor.opacity(0.25), palette.tempColor.opacity(0.02)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        LineMark(
+                            x: .value("Time", s.elapsedS),
+                            y: .value("Temp", s.pkgTempC),
+                            series: .value("Sensor", sPkg)
+                        )
+                        .foregroundStyle(by: .value("Sensor", sPkg))
+                        .lineStyle(StrokeStyle(lineWidth: 2.0))
 
-                    LineMark(
-                        x: .value("Time", s.elapsedS),
-                        y: .value("Temp", s.maxCoreTempC),
-                        series: .value("Sensor", sHot)
-                    )
-                    .foregroundStyle(by: .value("Sensor", sHot))
-                    .lineStyle(StrokeStyle(lineWidth: 1.5))
-                }
-
-                RuleMark(y: .value("TjMax", tjMax))
-                    .foregroundStyle(Color.red.opacity(0.75))
-                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
-                    .annotation(position: .top, alignment: .trailing) {
-                        Text(L10n.fmt("chart.rule.tjmax_fmt", Int(tjMax)))
-                            .font(.system(size: 9, weight: .medium, design: .monospaced))
-                            .foregroundStyle(.red)
+                        LineMark(
+                            x: .value("Time", s.elapsedS),
+                            y: .value("Temp", s.maxCoreTempC),
+                            series: .value("Sensor", sHot)
+                        )
+                        .foregroundStyle(by: .value("Sensor", sHot))
+                        .lineStyle(StrokeStyle(lineWidth: 1.5))
                     }
-            }
-            .chartForegroundStyleScale([
-                sPkg: Color.red,
-                sHot: Color.pink
-            ])
-            .chartLegend(position: .bottom, spacing: 10)
-            .chartYScale(domain: 20...max(105.0, tjMax + 5.0))
-            .chartXAxis(.hidden)
-            .chartYAxis {
-                AxisMarks(position: .leading) { val in
-                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 3]))
-                    AxisValueLabel {
-                        if let v = val.as(Double.self) {
-                            Text("\(Int(v))°").font(.system(size: 9, design: .monospaced))
+
+                    RuleMark(y: .value("TjMax", tjMax))
+                        .foregroundStyle(palette.tjMaxColor.opacity(0.75))
+                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                        .annotation(position: .top, alignment: .trailing) {
+                            Text(L10n.fmt("chart.rule.tjmax_fmt", Int(tjMax)))
+                                .font(.system(size: 9, weight: .medium, design: .monospaced))
+                                .foregroundStyle(palette.tjMaxColor)
+                        }
+                }
+                .chartForegroundStyleScale([
+                    sPkg: palette.tempColor,
+                    sHot: palette.hotCoreColor
+                ])
+                .chartLegend(position: .bottom, spacing: 10)
+                .chartYScale(domain: 20...max(105.0, tjMax + 5.0))
+                .chartXAxis(.hidden)
+                .chartYAxis {
+                    AxisMarks(position: .leading) { val in
+                        AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 3]))
+                        AxisValueLabel {
+                            if let v = val.as(Double.self) {
+                                Text("\(Int(v))°").font(.system(size: 9, design: .monospaced))
+                            }
                         }
                     }
                 }
@@ -340,6 +396,7 @@ struct TemperatureChartCard: View {
 
 struct UtilizationIPCChartCard: View {
     let samples: [TelemetrySample]
+    let palette: ThemePalette
 
     private var currentUtilText: String {
         guard let last = samples.last else { return "-- %" }
@@ -352,44 +409,50 @@ struct UtilizationIPCChartCard: View {
         return ChartCardContainer(
             title: L10n.tr("chart.util.title"),
             subtitle: L10n.tr("chart.util.subtitle"),
+            icon: "gauge",
             badgeText: currentUtilText,
-            badgeColor: .green
+            badgeColor: palette.utilColor,
+            palette: palette
         ) {
-            Chart {
-                ForEach(samples) { s in
-                    AreaMark(
-                        x: .value("Time", s.elapsedS),
-                        y: .value("Percent", s.utilPct),
-                        series: .value("Metric", sUtil)
-                    )
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [Color.green.opacity(0.28), Color.green.opacity(0.02)],
-                            startPoint: .top,
-                            endPoint: .bottom
+            if samples.isEmpty {
+                ChartEmptyStateView(accent: palette.utilColor)
+            } else {
+                Chart {
+                    ForEach(samples) { s in
+                        AreaMark(
+                            x: .value("Time", s.elapsedS),
+                            y: .value("Percent", s.utilPct),
+                            series: .value("Metric", sUtil)
                         )
-                    )
-                    LineMark(
-                        x: .value("Time", s.elapsedS),
-                        y: .value("Percent", s.utilPct),
-                        series: .value("Metric", sUtil)
-                    )
-                    .foregroundStyle(by: .value("Metric", sUtil))
-                    .lineStyle(StrokeStyle(lineWidth: 2.0))
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [palette.utilColor.opacity(0.28), palette.utilColor.opacity(0.02)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        LineMark(
+                            x: .value("Time", s.elapsedS),
+                            y: .value("Percent", s.utilPct),
+                            series: .value("Metric", sUtil)
+                        )
+                        .foregroundStyle(by: .value("Metric", sUtil))
+                        .lineStyle(StrokeStyle(lineWidth: 2.0))
+                    }
                 }
-            }
-            .chartForegroundStyleScale([
-                sUtil: Color.green
-            ])
-            .chartLegend(position: .bottom, spacing: 10)
-            .chartYScale(domain: 0...100)
-            .chartXAxis(.hidden)
-            .chartYAxis {
-                AxisMarks(position: .leading) { val in
-                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 3]))
-                    AxisValueLabel {
-                        if let v = val.as(Double.self) {
-                            Text("\(Int(v))%").font(.system(size: 9, design: .monospaced))
+                .chartForegroundStyleScale([
+                    sUtil: palette.utilColor
+                ])
+                .chartLegend(position: .bottom, spacing: 10)
+                .chartYScale(domain: 0...100)
+                .chartXAxis(.hidden)
+                .chartYAxis {
+                    AxisMarks(position: .leading) { val in
+                        AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 3]))
+                        AxisValueLabel {
+                            if let v = val.as(Double.self) {
+                                Text("\(Int(v))%").font(.system(size: 9, design: .monospaced))
+                            }
                         }
                     }
                 }

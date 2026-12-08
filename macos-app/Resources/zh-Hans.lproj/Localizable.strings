@@ -31,6 +31,15 @@
 "toolbar.threads_hybrid_fmt" = "%dP + %dE（%d 线程）";
 "toolbar.threads_logical_fmt" = "%d 逻辑核心";
 "toolbar.base_ghz_fmt" = "基准 %.2f GHz";
+"toolbar.theme.label" = "主题";
+"toolbar.theme.help" = "切换界面主题";
+
+/* 主题 */
+"theme.system" = "跟随系统";
+"theme.obsidian" = "曜石暗黑";
+"theme.intel" = "经典英特尔蓝";
+"theme.cyber" = "赛博霓虹";
+"theme.nord" = "北欧浅灰";
 
 /* 连接状态 */
 "status.disconnected" = "未连接";
@@ -102,6 +111,7 @@
 "chart.rule.base_fmt" = "基准 %.1fGHz";
 "chart.rule.tjmax_fmt" = "TjMax %d°C";
 "chart.rule.pl1_fmt" = "PL1 %.0fW";
+"chart.empty" = "等待遥测数据…";
 
 /* 逐核监控 */
 "percore.empty" = "尚未收到逐核遥测数据，请启动硬件采集或开启演示预览。";
@@ -109,6 +119,7 @@
 "percore.group.p_cores" = "性能核（P-Core 线程）";
 "percore.group.e_cores" = "能效核（E-Core Atom）";
 "percore.core_label_fmt" = "核心 %d";
+"percore.summary_fmt" = "均频 %.2f GHz · 峰值 %.2f GHz · 最高 %.0f°C";
 
 /* 底部状态栏 */
 "footer.driver_fmt" = "驱动：%@";

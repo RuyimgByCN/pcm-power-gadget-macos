@@ -3,41 +3,76 @@ import SwiftUI
 struct ChartCardContainer<Content: View>: View {
     let title: String
     let subtitle: String
+    let icon: String
     let badgeText: String
     let badgeColor: Color
+    let palette: ThemePalette
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 10) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(badgeColor.opacity(0.14))
+                        .frame(width: 28, height: 28)
+                    Image(systemName: icon)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(badgeColor)
+                }
+
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .font(.system(size: 13, weight: .semibold))
                     Text(subtitle)
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
+
                 Spacer()
+
                 Text(badgeText)
                     .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
+                    .monospacedDigit()
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
                     .background(badgeColor.opacity(0.16), in: Capsule())
+                    .overlay(
+                        Capsule().strokeBorder(badgeColor.opacity(0.28), lineWidth: 0.75)
+                    )
                     .foregroundStyle(badgeColor)
             }
 
             content()
-                .frame(height: 175)
+                .frame(height: 178)
         }
         .padding(14)
         .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.65))
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(palette.cardBackground)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(palette.cardBorder, lineWidth: 1)
         )
+        .shadow(color: palette.cardShadow, radius: 8, x: 0, y: 3)
+    }
+}
+
+private struct ChartEmptyStateView: View {
+    let accent: Color
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "waveform.path.ecg")
+                .font(.system(size: 22, weight: .medium))
+                .foregroundStyle(accent.opacity(0.65))
+            Text(L10n.tr("chart.empty"))
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -119,6 +154,7 @@ private struct LegacyLineChartView: View {
                 let val = yMin + safeSpan * fraction
                 Text(yLabelFormatter(val))
                     .font(.system(size: 9, design: .monospaced))
+                    .monospacedDigit()
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 if idx < gridSteps {
@@ -253,6 +289,7 @@ private struct LegacyLineChartView: View {
 struct PowerChartCard: View {
     let samples: [TelemetrySample]
     let hardware: HardwareInfo?
+    let palette: ThemePalette
 
     private var currentPkgText: String {
         guard let last = samples.last, last.pkgW >= 0 else { return "-- W" }
@@ -272,19 +309,19 @@ struct PowerChartCard: View {
         let dramPts = samples.compactMap { $0.dramW >= 0 ? ($0.elapsedS, $0.dramW) : nil }
 
         var allSeries: [LegacyChartSeries] = [
-            LegacyChartSeries(name: L10n.tr("chart.series.package"), color: .orange, points: pkgPts, lineWidth: 2.0, fillArea: true),
-            LegacyChartSeries(name: L10n.tr("chart.series.ia_cores"), color: .cyan, points: iaPts, lineWidth: 1.6)
+            LegacyChartSeries(name: L10n.tr("chart.series.package"), color: palette.powerColor, points: pkgPts, lineWidth: 2.0, fillArea: true),
+            LegacyChartSeries(name: L10n.tr("chart.series.ia_cores"), color: palette.iaColor, points: iaPts, lineWidth: 1.6)
         ]
         if !gtPts.isEmpty || samples.isEmpty {
-            allSeries.append(LegacyChartSeries(name: L10n.tr("chart.series.gt_igpu"), color: .purple, points: gtPts, lineWidth: 1.4))
+            allSeries.append(LegacyChartSeries(name: L10n.tr("chart.series.gt_igpu"), color: palette.gtColor, points: gtPts, lineWidth: 1.4))
         }
         if !dramPts.isEmpty || samples.isEmpty {
-            allSeries.append(LegacyChartSeries(name: L10n.tr("chart.series.dram"), color: .mint, points: dramPts, lineWidth: 1.4))
+            allSeries.append(LegacyChartSeries(name: L10n.tr("chart.series.dram"), color: palette.dramColor, points: dramPts, lineWidth: 1.4))
         }
 
         let rule: LegacyRuleLine? = {
             if let pl1 = hardware?.pl1Watts, pl1 > 0 {
-                return LegacyRuleLine(value: pl1, label: L10n.fmt("chart.rule.pl1_fmt", pl1), color: .yellow)
+                return LegacyRuleLine(value: pl1, label: L10n.fmt("chart.rule.pl1_fmt", pl1), color: palette.pl1Color)
             }
             return nil
         }()
@@ -292,16 +329,22 @@ struct PowerChartCard: View {
         return ChartCardContainer(
             title: L10n.tr("chart.power.title"),
             subtitle: L10n.tr("chart.power.subtitle"),
+            icon: "bolt.fill",
             badgeText: currentPkgText,
-            badgeColor: .orange
+            badgeColor: palette.powerColor,
+            palette: palette
         ) {
-            LegacyLineChartView(
-                series: allSeries,
-                yMin: 0,
-                yMax: yMax,
-                yLabelFormatter: { "\(Int($0))W" },
-                ruleLine: rule
-            )
+            if samples.isEmpty {
+                ChartEmptyStateView(accent: palette.powerColor)
+            } else {
+                LegacyLineChartView(
+                    series: allSeries,
+                    yMin: 0,
+                    yMax: yMax,
+                    yLabelFormatter: { "\(Int($0))W" },
+                    ruleLine: rule
+                )
+            }
         }
     }
 }
@@ -309,6 +352,7 @@ struct PowerChartCard: View {
 struct FrequencyChartCard: View {
     let samples: [TelemetrySample]
     let hardware: HardwareInfo?
+    let palette: ThemePalette
 
     private var currentFreqText: String {
         guard let last = samples.last else { return "-- GHz" }
@@ -330,18 +374,18 @@ struct FrequencyChartCard: View {
 
         var allSeries: [LegacyChartSeries] = []
         if hasP || hardware?.isHybrid == true {
-            allSeries.append(LegacyChartSeries(name: L10n.tr("chart.series.p_core_avg"), color: .blue, points: pPts, lineWidth: 2.0))
+            allSeries.append(LegacyChartSeries(name: L10n.tr("chart.series.p_core_avg"), color: palette.pCoreColor, points: pPts, lineWidth: 2.0))
         } else {
-            allSeries.append(LegacyChartSeries(name: L10n.tr("chart.series.all_core_avg"), color: .cyan, points: allPts, lineWidth: 2.0))
+            allSeries.append(LegacyChartSeries(name: L10n.tr("chart.series.all_core_avg"), color: palette.freqColor, points: allPts, lineWidth: 2.0))
         }
         if hasE || hardware?.isHybrid == true {
-            allSeries.append(LegacyChartSeries(name: L10n.tr("chart.series.e_core_avg"), color: .teal, points: ePts, lineWidth: 1.8))
+            allSeries.append(LegacyChartSeries(name: L10n.tr("chart.series.e_core_avg"), color: palette.eCoreColor, points: ePts, lineWidth: 1.8))
         }
-        allSeries.append(LegacyChartSeries(name: L10n.tr("chart.series.peak_core"), color: .yellow, points: peakPts, lineWidth: 1.3, dash: [3, 2]))
+        allSeries.append(LegacyChartSeries(name: L10n.tr("chart.series.peak_core"), color: palette.peakColor, points: peakPts, lineWidth: 1.3, dash: [3, 2]))
 
         let rule: LegacyRuleLine? = {
             if let nom = hardware?.nominalGhz, nom > 0 {
-                return LegacyRuleLine(value: nom, label: L10n.fmt("chart.rule.base_fmt", nom), color: .secondary)
+                return LegacyRuleLine(value: nom, label: L10n.fmt("chart.rule.base_fmt", nom), color: palette.baseClockColor)
             }
             return nil
         }()
@@ -349,16 +393,22 @@ struct FrequencyChartCard: View {
         return ChartCardContainer(
             title: L10n.tr("chart.freq.title"),
             subtitle: hardware?.isHybrid == true ? L10n.tr("chart.freq.subtitle_hybrid") : L10n.tr("chart.freq.subtitle_standard"),
+            icon: "speedometer",
             badgeText: currentFreqText,
-            badgeColor: .cyan
+            badgeColor: palette.freqColor,
+            palette: palette
         ) {
-            LegacyLineChartView(
-                series: allSeries,
-                yMin: 0,
-                yMax: yMax,
-                yLabelFormatter: { String(format: "%.1f", $0) },
-                ruleLine: rule
-            )
+            if samples.isEmpty {
+                ChartEmptyStateView(accent: palette.freqColor)
+            } else {
+                LegacyLineChartView(
+                    series: allSeries,
+                    yMin: 0,
+                    yMax: yMax,
+                    yLabelFormatter: { String(format: "%.1f", $0) },
+                    ruleLine: rule
+                )
+            }
         }
     }
 }
@@ -366,6 +416,7 @@ struct FrequencyChartCard: View {
 struct TemperatureChartCard: View {
     let samples: [TelemetrySample]
     let hardware: HardwareInfo?
+    let palette: ThemePalette
 
     private var currentTempText: String {
         guard let last = samples.last, last.pkgTempC > 0 else { return "-- °C" }
@@ -381,35 +432,42 @@ struct TemperatureChartCard: View {
         let hotPts = samples.compactMap { $0.maxCoreTempC > 0 ? ($0.elapsedS, $0.maxCoreTempC) : nil }
 
         let allSeries = [
-            LegacyChartSeries(name: L10n.tr("chart.series.package"), color: .red, points: pkgPts, lineWidth: 2.0, fillArea: true),
-            LegacyChartSeries(name: L10n.tr("chart.series.hottest_core"), color: .pink, points: hotPts, lineWidth: 1.5)
+            LegacyChartSeries(name: L10n.tr("chart.series.package"), color: palette.tempColor, points: pkgPts, lineWidth: 2.0, fillArea: true),
+            LegacyChartSeries(name: L10n.tr("chart.series.hottest_core"), color: palette.hotCoreColor, points: hotPts, lineWidth: 1.5)
         ]
 
         let rule = LegacyRuleLine(
             value: tjMax,
             label: L10n.fmt("chart.rule.tjmax_fmt", Int(tjMax)),
-            color: .red
+            color: palette.tjMaxColor
         )
 
         return ChartCardContainer(
             title: L10n.tr("chart.temp.title"),
             subtitle: L10n.fmt("chart.temp.subtitle_fmt", Int(tjMax)),
+            icon: "thermometer",
             badgeText: currentTempText,
-            badgeColor: .red
+            badgeColor: palette.tempColor,
+            palette: palette
         ) {
-            LegacyLineChartView(
-                series: allSeries,
-                yMin: 20,
-                yMax: max(105.0, tjMax + 5.0),
-                yLabelFormatter: { "\(Int($0))°" },
-                ruleLine: rule
-            )
+            if samples.isEmpty {
+                ChartEmptyStateView(accent: palette.tempColor)
+            } else {
+                LegacyLineChartView(
+                    series: allSeries,
+                    yMin: 20,
+                    yMax: max(105.0, tjMax + 5.0),
+                    yLabelFormatter: { "\(Int($0))°" },
+                    ruleLine: rule
+                )
+            }
         }
     }
 }
 
 struct UtilizationIPCChartCard: View {
     let samples: [TelemetrySample]
+    let palette: ThemePalette
 
     private var currentUtilText: String {
         guard let last = samples.last else { return "-- %" }
@@ -419,22 +477,28 @@ struct UtilizationIPCChartCard: View {
     var body: some View {
         let utilPts = samples.map { ($0.elapsedS, $0.utilPct) }
         let allSeries = [
-            LegacyChartSeries(name: L10n.tr("chart.series.util_pct"), color: .green, points: utilPts, lineWidth: 2.0, fillArea: true)
+            LegacyChartSeries(name: L10n.tr("chart.series.util_pct"), color: palette.utilColor, points: utilPts, lineWidth: 2.0, fillArea: true)
         ]
 
         return ChartCardContainer(
             title: L10n.tr("chart.util.title"),
             subtitle: L10n.tr("chart.util.subtitle"),
+            icon: "gauge",
             badgeText: currentUtilText,
-            badgeColor: .green
+            badgeColor: palette.utilColor,
+            palette: palette
         ) {
-            LegacyLineChartView(
-                series: allSeries,
-                yMin: 0,
-                yMax: 100,
-                yLabelFormatter: { "\(Int($0))%" },
-                ruleLine: nil
-            )
+            if samples.isEmpty {
+                ChartEmptyStateView(accent: palette.utilColor)
+            } else {
+                LegacyLineChartView(
+                    series: allSeries,
+                    yMin: 0,
+                    yMax: 100,
+                    yLabelFormatter: { "\(Int($0))%" },
+                    ruleLine: nil
+                )
+            }
         }
     }
 }

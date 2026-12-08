@@ -8,12 +8,14 @@ A modern native macOS (`x86_64`) desktop power, frequency, thermal, and performa
 
 - **Modern Intel PCM Backend**: Restores and upgrades `MacMSRDriver` on top of latest upstream `intel/pcm` (`8574a1f`), supporting hybrid `CPUID 0x1F` + `0x1A` topology (`Core` / `Atom`).
 - **Native SwiftUI UI (`macOS 12+` & `macOS 14+`)**: Zero-Electron overhead (`PCM Power Gadget.app`) with two prebuilt variants:
-  - **macOS 14.0+ (Sonoma – macOS 26)**: Native SwiftUI + Swift Charts + `MenuBarExtra` (`PCM-Power-Gadget-2.0.1-macOS14+.dmg`)
-  - **macOS 12.0+ (Monterey – macOS 26)**: Pure SwiftUI `Canvas` Charts + AppKit `NSStatusItem` menu bar with zero `Charts.framework` dependency (`PCM-Power-Gadget-2.0.1-macOS12+.dmg`)
-  - **Power**: Package, IA Cores (PP0), GT iGPU (PP1), DRAM + PL1 reference line
-  - **Frequency**: P-Core Avg, E-Core Avg, All-Core Avg, Peak Core + Base clock reference
-  - **Temperature**: Package & Hottest Core temperature + `TjMax` margin
-  - **Utilization & IPC**: C0 active residency (%), IPC, Package C-States, and Memory Bandwidth
+  - **macOS 14.0+ (Sonoma – macOS 26)**: Native SwiftUI + Swift Charts + `MenuBarExtra` (`PCM-Power-Gadget-2.1.0-macOS14+.dmg`)
+  - **macOS 12.0+ (Monterey – macOS 26)**: Pure SwiftUI `Canvas` Charts + AppKit `NSStatusItem` menu bar with zero `Charts.framework` dependency (`PCM-Power-Gadget-2.1.0-macOS12+.dmg`)
+  - **5 Built-in Themes**: Switch anytime from the toolbar or menu bar popover (persisted across launches) — **System**, **Obsidian Dark**, **Intel Classic**, **Cyberpunk Neon**, and **Nordic Light**.
+  - **Telemetry & Sparkline KPIs**: Live mini sparklines, progress bars, and 4 real-time charts:
+    - **Power**: Package, IA Cores (PP0), GT iGPU (PP1), DRAM + PL1 reference line
+    - **Frequency**: P-Core Avg, E-Core Avg, All-Core Avg, Peak Core + Base clock reference
+    - **Temperature**: Package & Hottest Core temperature + `TjMax` margin
+    - **Utilization & IPC**: C0 active residency (%), IPC, Package C-States, and Memory Bandwidth
 - **Per-Core Monitor & Menu Bar Readout**: Inspect individual P-Core / E-Core frequencies, utilization, and temperatures, plus live compact stats in the macOS menu bar.
 - **PowerLog-Compatible CSV Export**: Record and export telemetry directly to `.csv`.
 - **Auto Localization**: Automatically adapts to **English** and **Simplified Chinese (`zh-Hans`)** based on macOS system language.
@@ -22,7 +24,7 @@ A modern native macOS (`x86_64`) desktop power, frequency, thermal, and performa
 ## Requirements
 
 - **Hardware**: Intel `x86_64` Mac (or Intel-based macOS environment; Apple Silicon is not supported as hardware Intel MSR/PMU counters are required).
-- **OS**: **macOS 12.0 (Monterey) – macOS 26** (`PCM-Power-Gadget-2.0.1-macOS12+.dmg` runs on macOS 12.0+; `PCM-Power-Gadget-2.0.1-macOS14+.dmg` uses native Swift Charts for macOS 14.0+; tested on **macOS 26 / Darwin 25.6** with **12th Gen Intel Core i9-12900H**).
+- **OS**: **macOS 12.0 (Monterey) – macOS 26** (`PCM-Power-Gadget-2.1.0-macOS12+.dmg` runs on macOS 12.0+; `PCM-Power-Gadget-2.1.0-macOS14+.dmg` uses native Swift Charts for macOS 14.0+; tested on **macOS 26 / Darwin 25.6** with **12th Gen Intel Core i9-12900H**).
 - **KEXT Loading**: Because `PcmMsrDriver.kext` is locally built and unsigned (no Apple KEXT Developer ID), **SIP Kext Signing must be disabled** (`csrutil enable --without kext` or custom SIP configuration) and extension loading may require approval in *System Settings → Privacy & Security*.
 - **Build Toolchain**: Xcode (with macOS SDK `Kernel.framework`), `clang++`, `swiftc`, `make`, `python3` (no Homebrew or CMake required).
 
@@ -45,16 +47,16 @@ make lib cli      # Build libPcmMsr.dylib, libpcm.a, pcm, pcm-power
 make core         # Build build/bin/pcm-gadget-core
 make app          # Build build/PCM Power Gadget.app (macOS 14+, Swift Charts)
 make app-macos12  # Build build/macos12/PCM Power Gadget.app (macOS 12+, SwiftUI Canvas)
-make dmg          # Package build/PCM-Power-Gadget-2.0.1-macOS14+.dmg
-make dmg-macos12  # Package build/PCM-Power-Gadget-2.0.1-macOS12+.dmg
+make dmg          # Package build/PCM-Power-Gadget-2.1.0-macOS14+.dmg
+make dmg-macos12  # Package build/PCM-Power-Gadget-2.1.0-macOS12+.dmg
 ```
 
 ## Installation & Usage
 
 ### 1. GUI App (DMG)
 1. Download the DMG matching your macOS version:
-   - **macOS 14.0+ (Sonoma / Sequoia / 26)**: `PCM-Power-Gadget-2.0.1-macOS14+.dmg`
-   - **macOS 12.0+ (Monterey / Ventura – macOS 26)**: `PCM-Power-Gadget-2.0.1-macOS12+.dmg`
+   - **macOS 14.0+ (Sonoma / Sequoia / 26)**: `PCM-Power-Gadget-2.1.0-macOS14+.dmg`
+   - **macOS 12.0+ (Monterey / Ventura – macOS 26)**: `PCM-Power-Gadget-2.1.0-macOS12+.dmg`
    Open the DMG and drag **PCM Power Gadget.app** into **Applications**.
 2. Launch **PCM Power Gadget** and click **Start Hardware** (prompts once for administrator privileges to load `PcmMsrDriver.kext` and start the `pcm-gadget-core` daemon on a read-only Unix socket).
 3. You can also click **Demo** to preview the UI without loading the kernel driver.

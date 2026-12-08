@@ -89,7 +89,7 @@ CLI_LDFLAGS := -arch x86_64 -isysroot $(SDKROOT) -mmacosx-version-min=$(MIN_MACO
 # ---------------------------------------------------------------------------
 # 4. Native macOS GUI App: PCM Power Gadget.app (macOS 14+ & macOS 12+)
 # ---------------------------------------------------------------------------
-APP_VERSION := 2.0.1
+APP_VERSION := 2.1.0
 APP_BUNDLE := $(BUILD_DIR)/PCM Power Gadget.app
 APP_BUNDLE_MACOS12 := $(BUILD_DIR)/macos12/PCM Power Gadget.app
 APP_STAMP := $(OBJ_DIR)/app.built
@@ -99,6 +99,7 @@ DMG_PATH_MACOS12 := $(BUILD_DIR)/PCM-Power-Gadget-$(APP_VERSION)-macOS12+.dmg
 APP_DIR := $(ROOT_DIR)/macos-app
 APP_SHARED_SRCS := \
 	$(APP_DIR)/Sources/Localization.swift \
+	$(APP_DIR)/Sources/Theme.swift \
 	$(APP_DIR)/Sources/TelemetryModels.swift \
 	$(APP_DIR)/Sources/TelemetryClient.swift \
 	$(APP_DIR)/Sources/DashboardView.swift
