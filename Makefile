@@ -6,6 +6,7 @@ SDKROOT := $(shell xcrun --sdk macosx --show-sdk-path)
 CC := clang
 CXX := clang++
 SWIFTC := swiftc
+MIN_MACOS_C := 12.0
 
 ROOT_DIR := $(CURDIR)
 PCM_SRC := $(ROOT_DIR)/pcm/src
@@ -24,7 +25,7 @@ KEXT_BIN := $(KEXT_BUNDLE)/Contents/MacOS/PcmMsrDriver
 KEXT_PLIST := $(KEXT_BUNDLE)/Contents/Info.plist
 KEXT_OBJ := $(OBJ_DIR)/kext
 
-KEXT_COMMON_FLAGS := -arch x86_64 -isysroot $(SDKROOT) -mkernel -ffreestanding \
+KEXT_COMMON_FLAGS := -arch x86_64 -isysroot $(SDKROOT) -mmacosx-version-min=$(MIN_MACOS_C) -mkernel -ffreestanding \
 	-fno-builtin -fno-common -O2 -Wall -Wextra -Wno-unused-parameter -Wno-sign-conversion \
 	-DKERNEL -DKERNEL_PRIVATE -DDRIVER_PRIVATE -DAPPLE -DNeXT -DUSER_KERNEL_SHARED \
 	-I$(SDKROOT)/System/Library/Frameworks/Kernel.framework/Headers \
@@ -45,7 +46,7 @@ PCM_MSR_DYLIB := $(LIB_DIR)/libPcmMsr.dylib
 PCM_STATIC_LIB := $(LIB_DIR)/libpcm.a
 PCM_OBJ := $(OBJ_DIR)/pcm
 
-PCM_CXXFLAGS := -arch x86_64 -isysroot $(SDKROOT) -std=c++17 -O2 -fPIC -Wall -Wextra \
+PCM_CXXFLAGS := -arch x86_64 -isysroot $(SDKROOT) -mmacosx-version-min=$(MIN_MACOS_C) -std=c++17 -O2 -fPIC -Wall -Wextra \
 	-Wno-unused-parameter -Wno-sign-compare \
 	-DPCM_SILENT \
 	-I$(PCM_SRC) -I$(MAC_MSR_DIR) -I$(PCM_SRC)/pugixml/src
@@ -81,25 +82,34 @@ PCM_CLI := $(BIN_DIR)/pcm
 PCM_POWER_CLI := $(BIN_DIR)/pcm-power
 GADGET_CORE := $(BIN_DIR)/pcm-gadget-core
 
-CLI_LDFLAGS := -arch x86_64 -isysroot $(SDKROOT) -L$(LIB_DIR) -lPcmMsr \
+CLI_LDFLAGS := -arch x86_64 -isysroot $(SDKROOT) -mmacosx-version-min=$(MIN_MACOS_C) -L$(LIB_DIR) -lPcmMsr \
 	-framework IOKit -framework CoreFoundation -lpthread \
 	-Wl,-rpath,@executable_path/../lib -Wl,-rpath,@executable_path/../Frameworks
 
 # ---------------------------------------------------------------------------
-# 4. Native macOS GUI App: PCM Power Gadget.app
+# 4. Native macOS GUI App: PCM Power Gadget.app (macOS 14+ & macOS 12+)
 # ---------------------------------------------------------------------------
-APP_VERSION := 2.0.0
+APP_VERSION := 2.0.1
 APP_BUNDLE := $(BUILD_DIR)/PCM Power Gadget.app
+APP_BUNDLE_MACOS12 := $(BUILD_DIR)/macos12/PCM Power Gadget.app
 APP_STAMP := $(OBJ_DIR)/app.built
-DMG_PATH := $(BUILD_DIR)/PCM-Power-Gadget-$(APP_VERSION).dmg
+APP_STAMP_MACOS12 := $(OBJ_DIR)/app-macos12.built
+DMG_PATH := $(BUILD_DIR)/PCM-Power-Gadget-$(APP_VERSION)-macOS14+.dmg
+DMG_PATH_MACOS12 := $(BUILD_DIR)/PCM-Power-Gadget-$(APP_VERSION)-macOS12+.dmg
 APP_DIR := $(ROOT_DIR)/macos-app
-APP_SRCS := \
+APP_SHARED_SRCS := \
 	$(APP_DIR)/Sources/Localization.swift \
 	$(APP_DIR)/Sources/TelemetryModels.swift \
 	$(APP_DIR)/Sources/TelemetryClient.swift \
+	$(APP_DIR)/Sources/DashboardView.swift
+APP_SRCS := \
+	$(APP_SHARED_SRCS) \
 	$(APP_DIR)/Sources/ChartsView.swift \
-	$(APP_DIR)/Sources/DashboardView.swift \
 	$(APP_DIR)/Sources/AppMain.swift
+APP_SRCS_MACOS12 := \
+	$(APP_SHARED_SRCS) \
+	$(APP_DIR)/Sources/ChartsViewMacOS12.swift \
+	$(APP_DIR)/Sources/AppMainMacOS12.swift
 APP_L10N := \
 	$(APP_DIR)/Resources/en.lproj/Localizable.strings \
 	$(APP_DIR)/Resources/zh-Hans.lproj/Localizable.strings
@@ -114,9 +124,9 @@ MACMSR_GENERATED := \
 	$(MAC_MSR_DIR)/MSRAccessor.cpp \
 	$(MAC_MSR_DIR)/PCIDriverInterface.cpp
 
-.PHONY: all setup kext lib cli core app dmg clean
+.PHONY: all setup kext lib cli core app app-macos12 dmg dmg-macos12 clean
 
-all: kext lib cli core app dmg
+all: kext lib cli core app app-macos12 dmg dmg-macos12
 
 setup: $(PATCH_STAMP)
 
@@ -141,7 +151,7 @@ $(KEXT_OBJ)/%.o: $(KEXT_SRC)/%.c
 
 $(KEXT_BIN): $(KEXT_OBJS)
 	@mkdir -p $(dir $@)
-	$(CXX) -arch x86_64 -isysroot $(SDKROOT) -mkernel -nostdlib \
+	$(CXX) -arch x86_64 -isysroot $(SDKROOT) -mmacosx-version-min=$(MIN_MACOS_C) -mkernel -nostdlib \
 		-Xlinker -kext -Xlinker -export_dynamic \
 		$(KEXT_OBJS) -lkmodc++ -lkmod -lcc_kext -o $@
 
@@ -158,7 +168,7 @@ $(PCM_OBJ)/MacMSRDriver/%.o: $(MAC_MSR_DIR)/%.cpp
 
 $(PCM_MSR_DYLIB): $(PCM_OBJ)/MacMSRDriver/MSRAccessor.o $(PCM_OBJ)/MacMSRDriver/PCIDriverInterface.o
 	@mkdir -p $(dir $@)
-	$(CXX) -arch x86_64 -isysroot $(SDKROOT) -dynamiclib \
+	$(CXX) -arch x86_64 -isysroot $(SDKROOT) -mmacosx-version-min=$(MIN_MACOS_C) -dynamiclib \
 		-install_name @rpath/libPcmMsr.dylib \
 		$^ -framework IOKit -framework CoreFoundation -o $@
 
@@ -189,8 +199,9 @@ $(GADGET_CORE): $(ROOT_DIR)/gadget-core/pcm-gadget-core.cpp $(PCM_STATIC_LIB) $(
 	@mkdir -p $(dir $@)
 	$(CXX) $(PCM_CXXFLAGS) $< $(PCM_STATIC_LIB) $(CLI_LDFLAGS) -o $@
 
-# --- GUI App ---
+# --- GUI App (macOS 14+ & macOS 12+) ---
 app: $(APP_STAMP)
+app-macos12: $(APP_STAMP_MACOS12)
 
 $(APP_ICNS): $(APP_DIR)/Resources/generate_icon.py
 	@mkdir -p $(OBJ_DIR)
@@ -224,11 +235,43 @@ $(APP_STAMP): $(APP_SRCS) $(APP_L10N) $(APP_DIR)/Info.plist $(APP_ICNS) $(GADGET
 	codesign --force --sign - "$(APP_BUNDLE)"
 	touch $@
 
-# --- DMG Installer ---
+$(APP_STAMP_MACOS12): $(APP_SRCS_MACOS12) $(APP_L10N) $(APP_DIR)/Info-macOS12.plist $(APP_ICNS) $(GADGET_CORE) $(PCM_MSR_DYLIB) $(KEXT_BIN) $(KEXT_PLIST)
+	@mkdir -p "$(APP_BUNDLE_MACOS12)/Contents/MacOS"
+	@mkdir -p "$(APP_BUNDLE_MACOS12)/Contents/Helpers"
+	@mkdir -p "$(APP_BUNDLE_MACOS12)/Contents/Frameworks"
+	@mkdir -p "$(APP_BUNDLE_MACOS12)/Contents/Resources/scripts"
+	@mkdir -p "$(SWIFT_MODULE_CACHE)"
+	$(SWIFTC) -target x86_64-apple-macosx12.0 -sdk $(SDKROOT) -O -parse-as-library \
+		-module-cache-path "$(SWIFT_MODULE_CACHE)" \
+		-Xcc -fmodules-cache-path="$(SWIFT_MODULE_CACHE)" \
+		-framework SwiftUI -framework AppKit -framework IOKit \
+		$(APP_SRCS_MACOS12) -o "$(APP_BUNDLE_MACOS12)/Contents/MacOS/PCMPowerGadget"
+	cp "$(APP_DIR)/Info-macOS12.plist" "$(APP_BUNDLE_MACOS12)/Contents/Info.plist"
+	cp "$(APP_ICNS)" "$(APP_BUNDLE_MACOS12)/Contents/Resources/AppIcon.icns"
+	rm -rf "$(APP_BUNDLE_MACOS12)/Contents/Resources/en.lproj" "$(APP_BUNDLE_MACOS12)/Contents/Resources/zh-Hans.lproj"
+	cp -R "$(APP_DIR)/Resources/en.lproj" "$(APP_BUNDLE_MACOS12)/Contents/Resources/"
+	cp -R "$(APP_DIR)/Resources/zh-Hans.lproj" "$(APP_BUNDLE_MACOS12)/Contents/Resources/"
+	cp "$(GADGET_CORE)" "$(APP_BUNDLE_MACOS12)/Contents/Helpers/pcm-gadget-core"
+	cp "$(PCM_MSR_DYLIB)" "$(APP_BUNDLE_MACOS12)/Contents/Frameworks/libPcmMsr.dylib"
+	rm -rf "$(APP_BUNDLE_MACOS12)/Contents/Resources/PcmMsrDriver.kext"
+	cp -R "$(KEXT_BUNDLE)" "$(APP_BUNDLE_MACOS12)/Contents/Resources/PcmMsrDriver.kext"
+	cp "$(ROOT_DIR)/scripts/"*.sh "$(APP_BUNDLE_MACOS12)/Contents/Resources/scripts/"
+	chmod +x "$(APP_BUNDLE_MACOS12)/Contents/Helpers/pcm-gadget-core" "$(APP_BUNDLE_MACOS12)/Contents/Resources/scripts/"*.sh
+	codesign --force --sign - "$(APP_BUNDLE_MACOS12)/Contents/Frameworks/libPcmMsr.dylib"
+	codesign --force --sign - "$(APP_BUNDLE_MACOS12)/Contents/Helpers/pcm-gadget-core"
+	codesign --force --sign - "$(APP_BUNDLE_MACOS12)/Contents/MacOS/PCMPowerGadget"
+	codesign --force --sign - "$(APP_BUNDLE_MACOS12)"
+	touch $@
+
+# --- DMG Installers ---
 dmg: $(DMG_PATH)
+dmg-macos12: $(DMG_PATH_MACOS12)
 
 $(DMG_PATH): $(APP_STAMP) $(ROOT_DIR)/scripts/build-dmg.sh
-	$(ROOT_DIR)/scripts/build-dmg.sh $(APP_VERSION)
+	$(ROOT_DIR)/scripts/build-dmg.sh "$(APP_VERSION)" "$(APP_BUNDLE)" "$(DMG_PATH)" "dmg-stage-macos14" "macOS 14.0+ (Sonoma - macOS 26, Swift Charts)"
+
+$(DMG_PATH_MACOS12): $(APP_STAMP_MACOS12) $(ROOT_DIR)/scripts/build-dmg.sh
+	$(ROOT_DIR)/scripts/build-dmg.sh "$(APP_VERSION)" "$(APP_BUNDLE_MACOS12)" "$(DMG_PATH_MACOS12)" "dmg-stage-macos12" "macOS 12.0+ (Monterey - macOS 26, SwiftUI Canvas)"
 
 clean:
 	rm -rf $(BUILD_DIR)

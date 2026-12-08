@@ -4,11 +4,13 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 BUILD_DIR="${ROOT_DIR}/build"
-VERSION="${1:-2.0.0}"
+VERSION="${1:-2.0.1}"
+APP_SRC="${2:-${BUILD_DIR}/PCM Power Gadget.app}"
+DMG_OUT="${3:-${BUILD_DIR}/PCM-Power-Gadget-${VERSION}-macOS14+.dmg}"
+STAGE_NAME="${4:-dmg-stage}"
+COMPAT_NOTE="${5:-macOS 14.0+ (Sonoma - macOS 26)}"
 
-APP_SRC="${BUILD_DIR}/PCM Power Gadget.app"
-STAGE_DIR="${BUILD_DIR}/obj/dmg-stage"
-DMG_OUT="${BUILD_DIR}/PCM-Power-Gadget-${VERSION}.dmg"
+STAGE_DIR="${BUILD_DIR}/obj/${STAGE_NAME}"
 
 if [[ ! -d "${APP_SRC}" ]]; then
     echo "Error: ${APP_SRC} not found. Run 'make app' first." >&2
@@ -25,9 +27,10 @@ ditto "${APP_SRC}" "${STAGE_DIR}/PCM Power Gadget.app"
 ln -s /Applications "${STAGE_DIR}/Applications"
 
 # Bilingual installation & usage README
-cat > "${STAGE_DIR}/README.txt" <<'EOF'
-PCM Power Gadget (macOS x86_64) — Powered by Intel PCM
-======================================================
+cat > "${STAGE_DIR}/README.txt" <<EOF
+PCM Power Gadget v${VERSION} (macOS x86_64) — Powered by Intel PCM
+Compatibility / 兼容系统: ${COMPAT_NOTE}
+======================================================================
 
 [中文说明]
 1. 安装：将 "PCM Power Gadget.app" 拖入 "Applications"（应用程序）文件夹。
