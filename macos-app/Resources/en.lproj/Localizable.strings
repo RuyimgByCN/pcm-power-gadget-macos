@@ -16,6 +16,8 @@
 /* Tabs */
 "tab.overview" = "Overview";
 "tab.per_core" = "Per-Core Monitor";
+"tab.analysis" = "Analysis";
+"tab.hardware" = "Hardware & API";
 
 /* Toolbar */
 "toolbar.interval.label" = "Interval";
@@ -129,3 +131,88 @@
 "footer.dram_fmt" = "DRAM: %.2f W";
 "footer.pkg_c2_fmt" = "Pkg C2: %.0f%%";
 "footer.mem_rw_fmt" = "DRAM Read: %.2f GB/s · Write: %.2f GB/s";
+
+/* Throttle & Quick Metrics */
+"throttle.ok" = "No Throttling";
+"throttle.thermal" = "Thermal";
+"throttle.prochot" = "PROCHOT";
+"throttle.power" = "Power Limit (PL1/PL2)";
+"throttle.current" = "Current Limit (EDP)";
+"throttle.vr_thermal" = "VR Thermal";
+"throttle.title" = "Throttle & Limit Diagnostics";
+"throttle.subtitle" = "Real-time MSR 0x64F / Thermal / PROCHOT Flags";
+"throttle.raw_reg" = "MSR 0x64F";
+"throttle.active" = "ACTIVE";
+"throttle.clear" = "OK";
+
+"metric.vcore" = "Vcore";
+"metric.uncore" = "Uncore";
+"metric.smi" = "SMI";
+"metric.l2_hit" = "L2 Hit";
+"metric.l3_hit" = "L3 Hit";
+"metric.l2_miss" = "L2 Miss/s";
+"metric.l3_miss" = "L3 Miss/s";
+
+/* Topdown TMA */
+"tma.title" = "Topdown Microarchitecture Analysis (TMA)";
+"tma.subtitle" = "Pipeline Slot Breakdown — Level 1 & Level 2";
+"tma.unsupported" = "Hardware Topdown metrics (PERF_METRICS) are unavailable on this CPU or idle.";
+"tma.retiring" = "Retiring";
+"tma.frontend" = "Frontend Bound";
+"tma.backend" = "Backend Bound";
+"tma.bad_spec" = "Bad Speculation";
+"tma.mem_bound" = "Memory Bound";
+"tma.core_bound" = "Core Bound";
+"tma.fetch_lat" = "Fetch Latency";
+"tma.fetch_bw" = "Fetch Bandwidth";
+"tma.branch_misp" = "Branch Mispred";
+"tma.mach_clears" = "Machine Clears";
+"tma.heavy_ops" = "Heavy Ops";
+"tma.light_ops" = "Light Ops";
+
+/* Cache & Voltage */
+"cache.title" = "Cache Hit Ratio & Core Voltage";
+"cache.subtitle" = "L2 / L3 Cache Efficiency & IA32_PERF_STATUS Vcore";
+
+/* IMC Memory Split */
+"imc.title" = "Memory Controller Bandwidth Split";
+"imc.subtitle" = "Client IMC Read / Write & Requestor Domains";
+"imc.read" = "Total Read";
+"imc.write" = "Total Write";
+"imc.ia" = "CPU Cores (IA)";
+"imc.gt" = "Integrated GPU (GT)";
+"imc.io" = "PCIe / I/O";
+"imc.unsupported" = "Client IMC bandwidth counters are unavailable on this platform.";
+
+/* C-State & SMI */
+"cstate.title" = "C-State Deep Sleep & SMI Monitor";
+"cstate.subtitle" = "Core / Package Residency (%) & System Management Interrupts";
+"cstate.core_group" = "Core C-States";
+"cstate.pkg_group" = "Package C-States";
+"cstate.smi_interval_fmt" = "Interval SMI: %llu";
+"cstate.smi_total_fmt" = "Total SMI: %llu";
+
+/* Hardware Specs & API */
+"hw.specs.title" = "Processor & Power Specifications";
+"hw.specs.subtitle" = "Hardware CPUID, RAPL Limits & PCM Capabilities";
+"hw.tdp" = "Rated TDP";
+"hw.pl1_pl2" = "PL1 / PL2";
+"hw.power_range" = "Min / Max Power";
+"hw.tjmax" = "TjMax";
+"hw.topology" = "Core Topology";
+"hw.features" = "Telemetry Capabilities";
+"hw.turbo.title" = "Turbo Boost Ratio Table";
+"hw.turbo.subtitle" = "Active-Core Max Frequency (MSR 0x1AD)";
+"hw.turbo.cores_fmt" = "%d-Core";
+"hw.turbo.unavailable" = "MSR_TURBO_RATIO_LIMIT is unavailable.";
+
+"api.title" = "Local HTTP / Prometheus Exporter";
+"api.subtitle" = "Loopback Endpoint on 127.0.0.1 for Grafana / Scripts";
+"api.prometheus_url" = "Prometheus (/metrics)";
+"api.json_url" = "JSON Snapshot (/json)";
+"api.status_active" = "Listening";
+"api.status_inactive" = "Not Started";
+"api.copy_url" = "Copy URL";
+"api.copy_curl" = "Copy curl";
+"api.cli_title" = "Bundled PCM CLI Utilities (build/bin/)";
+"api.cli_subtitle" = "Zero-dependency x86_64 binaries sharing PcmMsrDriver.kext";

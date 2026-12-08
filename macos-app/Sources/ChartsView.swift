@@ -93,6 +93,13 @@ struct PowerChartCard: View {
         return max(25.0, ceil(max(maxData, pl2) / 10.0) * 10.0 + 5.0)
     }
 
+    private var xDomain: ClosedRange<Double> {
+        let xs = samples.map(\.elapsedS).filter(\.isFinite)
+        let lo = xs.min() ?? 0
+        let hi = xs.max() ?? 1
+        return lo...max(lo + 1.0, hi)
+    }
+
     var body: some View {
         let sPkg = L10n.tr("chart.series.package")
         let sIA = L10n.tr("chart.series.ia_cores")
@@ -180,6 +187,7 @@ struct PowerChartCard: View {
                     sDRAM: palette.dramColor
                 ])
                 .chartLegend(position: .bottom, spacing: 10)
+                .chartXScale(domain: xDomain)
                 .chartYScale(domain: 0...yMax)
                 .chartXAxis(.hidden)
                 .chartYAxis {
@@ -192,6 +200,7 @@ struct PowerChartCard: View {
                         }
                     }
                 }
+                .clipped()
             }
         }
     }
@@ -210,6 +219,13 @@ struct FrequencyChartCard: View {
     private var yMax: Double {
         let maxData = samples.map { max($0.freqMaxGhz, max($0.freqPAvgGhz, $0.freqAllGhz)) }.max() ?? 4.5
         return max(3.5, ceil(maxData * 2.0) / 2.0 + 0.5)
+    }
+
+    private var xDomain: ClosedRange<Double> {
+        let xs = samples.map(\.elapsedS).filter(\.isFinite)
+        let lo = xs.min() ?? 0
+        let hi = xs.max() ?? 1
+        return lo...max(lo + 1.0, hi)
     }
 
     var body: some View {
@@ -286,6 +302,7 @@ struct FrequencyChartCard: View {
                     sPeak: palette.peakColor
                 ])
                 .chartLegend(position: .bottom, spacing: 10)
+                .chartXScale(domain: xDomain)
                 .chartYScale(domain: 0...yMax)
                 .chartXAxis(.hidden)
                 .chartYAxis {
@@ -298,6 +315,7 @@ struct FrequencyChartCard: View {
                         }
                     }
                 }
+                .clipped()
             }
         }
     }
@@ -315,6 +333,13 @@ struct TemperatureChartCard: View {
 
     private var tjMax: Double {
         Double(hardware?.tjMaxC ?? 100)
+    }
+
+    private var xDomain: ClosedRange<Double> {
+        let xs = samples.map(\.elapsedS).filter(\.isFinite)
+        let lo = xs.min() ?? 0
+        let hi = xs.max() ?? 1
+        return lo...max(lo + 1.0, hi)
     }
 
     var body: some View {
@@ -377,6 +402,7 @@ struct TemperatureChartCard: View {
                     sHot: palette.hotCoreColor
                 ])
                 .chartLegend(position: .bottom, spacing: 10)
+                .chartXScale(domain: xDomain)
                 .chartYScale(domain: 20...max(105.0, tjMax + 5.0))
                 .chartXAxis(.hidden)
                 .chartYAxis {
@@ -389,6 +415,7 @@ struct TemperatureChartCard: View {
                         }
                     }
                 }
+                .clipped()
             }
         }
     }
@@ -401,6 +428,13 @@ struct UtilizationIPCChartCard: View {
     private var currentUtilText: String {
         guard let last = samples.last else { return "-- %" }
         return String(format: "%.1f%%", last.utilPct)
+    }
+
+    private var xDomain: ClosedRange<Double> {
+        let xs = samples.map(\.elapsedS).filter(\.isFinite)
+        let lo = xs.min() ?? 0
+        let hi = xs.max() ?? 1
+        return lo...max(lo + 1.0, hi)
     }
 
     var body: some View {
@@ -444,6 +478,7 @@ struct UtilizationIPCChartCard: View {
                     sUtil: palette.utilColor
                 ])
                 .chartLegend(position: .bottom, spacing: 10)
+                .chartXScale(domain: xDomain)
                 .chartYScale(domain: 0...100)
                 .chartXAxis(.hidden)
                 .chartYAxis {
@@ -456,6 +491,7 @@ struct UtilizationIPCChartCard: View {
                         }
                     }
                 }
+                .clipped()
             }
         }
     }

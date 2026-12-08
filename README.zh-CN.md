@@ -8,18 +8,24 @@
 
 - **新版 Intel PCM 底座**：基于最新上游 `intel/pcm`（`8574a1f`）恢复并升级 `MacMSRDriver`，内核态每核解析 `CPUID 0x1F` 与 `0x1A` 混合核心拓扑。
 - **原生 SwiftUI 界面（提供 `macOS 14+` 与 `macOS 12+` 双安装包）**：零 Electron/Python 后台开销：
-  - **macOS 14.0+（Sonoma ～ macOS 26）**：原生 SwiftUI + Swift Charts + `MenuBarExtra`（`PCM-Power-Gadget-2.1.0-macOS14+.dmg`）
-  - **macOS 12.0+（Monterey ～ macOS 26）**：纯 SwiftUI `Canvas` 自绘曲线 + AppKit `NSStatusItem` 菜单栏，无 `Charts.framework` 依赖（`PCM-Power-Gadget-2.1.0-macOS12+.dmg`）
+  - **macOS 14.0+（Sonoma ～ macOS 26）**：原生 SwiftUI + Swift Charts + `MenuBarExtra`（`PCM-Power-Gadget-2.2.0-macOS14+.dmg`）
+  - **macOS 12.0+（Monterey ～ macOS 26）**：纯 SwiftUI `Canvas` 自绘曲线 + AppKit `NSStatusItem` 菜单栏，无 `Charts.framework` 依赖（`PCM-Power-Gadget-2.2.0-macOS12+.dmg`）
   - **5 套内置主题**：工具栏与菜单栏弹窗均支持一键切换并自动记住偏好——**跟随系统（System）**、**曜石暗黑（Obsidian Dark）**、**经典英特尔蓝（Intel Classic）**、**赛博霓虹（Cyberpunk Neon）**、**北欧浅灰（Nordic Light）**。
-  - **Sparkline 指标卡与四大实时曲线**：
-    - **功耗变化**：Package 封装总功耗、IA 核心（PP0）、GT 核显（PP1）、DRAM 内存 + PL1 功耗墙参考线
-    - **CPU 频率**：P 核平均、E 核平均、全核平均、单核峰值 + 基准频率参考线
-    - **温度监控**：封装与最热核心温度 + `TjMax` 警戒线
-    - **利用率与能效**：C0 活动驻留率（%）、IPC、封装 C-State 与内存读写带宽
+  - **总览与逐核监控**：KPI 指标卡集成 Sparkline 趋势与进度条，实时绘制四大曲线，并在逐核卡片上展示核心频率、温度、利用率、IPC、Vcore 电压与 L2 命中率。
+  - **性能剖析标签页（`性能剖析`）**：
+    - **Topdown 微架构瓶颈分析（TMA L1/L2）**：有效退休、前端受限、后端受限（内存/核心执行）、错误推测（分支预测失败/流水线清除）。
+    - **L2 / L3 缓存命中率与 Vcore 电压**：缓存命中率趋势与未命中速率、`IA32_PERF_STATUS` 实时 Vcore 电压及 Uncore / Ring 频率。
+    - **IMC 内存带宽细分**：总读写与 IA 核心 / GT 核显 / PCIe I/O 请求带宽拆解。
+    - **C-State 深睡与 SMI 监控**：核心级 `C0/CC1/CC3/CC6/CC7` 与封装级 `PC2..PC10` 深度驻留率及 SMI 系统管理中断计数。
+  - **硬件诊断与外部接口标签页（`硬件与服务`）**：
+    - **实时撞墙/降频指示灯**：基于 `MSR 0x64F` 与温度状态寄存器监测 **过热 / PROCHOT / PL1-PL2 功耗墙 / EDP 电流墙 / 供电过热**。
+    - **规格与睿频表**：标称 TDP、PL1/PL2、功耗上下限，以及 `MSR_TURBO_RATIO_LIMIT`（`0x1AD`）各活跃核心数最大睿频。
+    - **本地 HTTP / Prometheus 导出接口**：通过 `--http-port 9738` 在 `127.0.0.1` 暴露 `/metrics` 与 `/json`，可直接对接 Grafana 与脚本。
+- **完整命令行工具集**：随 `make cli` 一并编译 `pcm`、`pcm-power`、`pcm-memory`、`pcm-core`、`pcm-msr` 与 `pcm-pcicfg`。
 - **逐核监控与菜单栏实时读数**：支持切换 P-Core / E-Core 逐核卡片视图，以及顶部菜单栏实时显示 `⚡ 功耗 · 频率 · 温度`。
 - **PowerLog 兼容 CSV 导出**：支持一键录制并导出标准 CSV 日志。
 - **自动双语切换**：根据系统语言自动切换 **简体中文（`zh-Hans`）** 与 **英文（`en`）**。
-- **DMG 一体化安装包**：生成 `PCM-Power-Gadget-2.1.0-macOS14+.dmg` 与 `PCM-Power-Gadget-2.1.0-macOS12+.dmg`，均内置 `.app`、驱动 `PcmMsrDriver.kext`、采集服务与运维脚本。
+- **DMG 一体化安装包**：生成 `PCM-Power-Gadget-2.2.0-macOS14+.dmg` 与 `PCM-Power-Gadget-2.2.0-macOS12+.dmg`，均内置 `.app`、驱动 `PcmMsrDriver.kext`、采集服务与运维脚本。
 
 ## 运行与编译要求
 
@@ -43,20 +49,20 @@ make -j8 all
 ```bash
 make setup        # 将 macOS 适配补丁应用到 pcm/ 子模块
 make kext         # 编译 build/PcmMsrDriver.kext
-make lib cli      # 编译 libPcmMsr.dylib、libpcm.a、pcm、pcm-power
+make lib cli      # 编译 libPcmMsr.dylib、libpcm.a 及 6 个 CLI 工具（pcm / pcm-power / pcm-memory / pcm-core / pcm-msr / pcm-pcicfg）
 make core         # 编译采集引擎 build/bin/pcm-gadget-core
 make app          # 编译打包 build/PCM Power Gadget.app (macOS 14+, Swift Charts)
 make app-macos12  # 编译打包 build/macos12/PCM Power Gadget.app (macOS 12+, SwiftUI Canvas)
-make dmg          # 生成 build/PCM-Power-Gadget-2.1.0-macOS14+.dmg
-make dmg-macos12  # 生成 build/PCM-Power-Gadget-2.1.0-macOS12+.dmg
+make dmg          # 生成 build/PCM-Power-Gadget-2.2.0-macOS14+.dmg
+make dmg-macos12  # 生成 build/PCM-Power-Gadget-2.2.0-macOS12+.dmg
 ```
 
 ## 安装与使用
 
 ### 1. GUI 桌面版（DMG）
 1. 按你的系统版本选择对应安装包：
-   - **macOS 14.0+（Sonoma / Sequoia / macOS 26）**：`PCM-Power-Gadget-2.1.0-macOS14+.dmg`
-   - **macOS 12.0+（Monterey / Ventura ～ macOS 26）**：`PCM-Power-Gadget-2.1.0-macOS12+.dmg`
+   - **macOS 14.0+（Sonoma / Sequoia / macOS 26）**：`PCM-Power-Gadget-2.2.0-macOS14+.dmg`
+   - **macOS 12.0+（Monterey / Ventura ～ macOS 26）**：`PCM-Power-Gadget-2.2.0-macOS12+.dmg`
    打开 DMG，将 **PCM Power Gadget.app** 拖入 **Applications**。
 2. 运行 **PCM Power Gadget**，点击右上角 **启动硬件采集** 并输入管理员密码，即可自动安装加载内置的 `PcmMsrDriver.kext` 并开始实时监控（默认采样间隔 `1000 ms`）。
 3. 未加载驱动时也可以点击 **演示** 预览完整界面。
@@ -66,7 +72,8 @@ make dmg-macos12  # 生成 build/PCM-Power-Gadget-2.1.0-macOS12+.dmg
 sudo ./scripts/install-kext.sh
 sudo ./build/bin/pcm 1
 sudo ./build/bin/pcm-power
-sudo ./build/bin/pcm-gadget-core --interval 1000 --count 5
+sudo ./build/bin/pcm-memory
+sudo ./build/bin/pcm-gadget-core --interval 1000 --http-port 9738 --count 5
 ```
 
 ### 3. 卸载驱动

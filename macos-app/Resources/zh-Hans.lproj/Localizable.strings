@@ -16,6 +16,8 @@
 /* 标签页 */
 "tab.overview" = "总览";
 "tab.per_core" = "逐核监控";
+"tab.analysis" = "性能剖析";
+"tab.hardware" = "硬件与服务";
 
 /* 工具栏 */
 "toolbar.interval.label" = "采样间隔";
@@ -129,3 +131,88 @@
 "footer.dram_fmt" = "DRAM：%.2f W";
 "footer.pkg_c2_fmt" = "封装 C2：%.0f%%";
 "footer.mem_rw_fmt" = "内存读取：%.2f GB/s · 写入：%.2f GB/s";
+
+/* 撞墙降频与快捷指标 */
+"throttle.ok" = "无撞墙降频";
+"throttle.thermal" = "过热降频";
+"throttle.prochot" = "PROCHOT";
+"throttle.power" = "功耗墙 (PL1/PL2)";
+"throttle.current" = "电流墙 (EDP)";
+"throttle.vr_thermal" = "供电过热";
+"throttle.title" = "撞墙与降频诊断";
+"throttle.subtitle" = "实时监测 MSR 0x64F / 温度 / PROCHOT 限制标志";
+"throttle.raw_reg" = "MSR 0x64F";
+"throttle.active" = "触发中";
+"throttle.clear" = "正常";
+
+"metric.vcore" = "核心电压";
+"metric.uncore" = "Uncore";
+"metric.smi" = "SMI";
+"metric.l2_hit" = "L2 命中率";
+"metric.l3_hit" = "L3 命中率";
+"metric.l2_miss" = "L2 未命中/秒";
+"metric.l3_miss" = "L3 未命中/秒";
+
+/* Topdown 微架构分析 */
+"tma.title" = "Topdown 微架构瓶颈分析 (TMA)";
+"tma.subtitle" = "流水线槽位拆解 — Level 1 & Level 2";
+"tma.unsupported" = "当前平台暂不支持硬件 Topdown (PERF_METRICS) 或暂无活动指令槽位。";
+"tma.retiring" = "有效退休 (Retiring)";
+"tma.frontend" = "前端受限 (Frontend)";
+"tma.backend" = "后端受限 (Backend)";
+"tma.bad_spec" = "错误推测 (Bad Spec)";
+"tma.mem_bound" = "内存停顿";
+"tma.core_bound" = "核心执行受限";
+"tma.fetch_lat" = "取指延迟";
+"tma.fetch_bw" = "取指带宽";
+"tma.branch_misp" = "分支预测失败";
+"tma.mach_clears" = "流水线清除";
+"tma.heavy_ops" = "重型微指令";
+"tma.light_ops" = "轻型微指令";
+
+/* 缓存与电压 */
+"cache.title" = "L2 / L3 缓存命中率与 Vcore 电压";
+"cache.subtitle" = "缓存效率曲线与 IA32_PERF_STATUS 实时电压";
+
+/* IMC 内存带宽细分 */
+"imc.title" = "内存控制器带宽细分";
+"imc.subtitle" = "IMC 总读写与 CPU / 核显 / I/O 请求拆解";
+"imc.read" = "内存读取";
+"imc.write" = "内存写入";
+"imc.ia" = "CPU 核心 (IA)";
+"imc.gt" = "集成核显 (GT)";
+"imc.io" = "PCIe / I/O";
+"imc.unsupported" = "当前平台不支持客户端 IMC 内存控制器带宽计数。";
+
+/* C-State 与 SMI */
+"cstate.title" = "C-State 深睡驻留与 SMI 中断";
+"cstate.subtitle" = "核心 / 封装节能深度 (%) 与系统管理中断统计";
+"cstate.core_group" = "核心级 C-State";
+"cstate.pkg_group" = "封装级 C-State";
+"cstate.smi_interval_fmt" = "本周期 SMI：%llu";
+"cstate.smi_total_fmt" = "累计 SMI：%llu";
+
+/* 硬件规格与 HTTP 接口 */
+"hw.specs.title" = "处理器与功耗规格";
+"hw.specs.subtitle" = "真实硬件 CPUID、RAPL 功耗墙与传感器能力";
+"hw.tdp" = "标称 TDP";
+"hw.pl1_pl2" = "PL1 / PL2 功耗墙";
+"hw.power_range" = "最小 / 最大功耗";
+"hw.tjmax" = "TjMax 温度墙";
+"hw.topology" = "核心拓扑";
+"hw.features" = "已启用计数器能力";
+"hw.turbo.title" = "睿频倍频表 (Turbo Ratio Limit)";
+"hw.turbo.subtitle" = "不同活跃核心数最大睿频 (MSR 0x1AD)";
+"hw.turbo.cores_fmt" = "%d 核活跃";
+"hw.turbo.unavailable" = "未能读取 MSR_TURBO_RATIO_LIMIT。";
+
+"api.title" = "本地 HTTP / Prometheus 导出接口";
+"api.subtitle" = "仅监听 127.0.0.1 回环地址，可用于 Grafana / 外部脚本";
+"api.prometheus_url" = "Prometheus (/metrics)";
+"api.json_url" = "JSON 快照 (/json)";
+"api.status_active" = "运行中";
+"api.status_inactive" = "未启动";
+"api.copy_url" = "复制地址";
+"api.copy_curl" = "复制 curl";
+"api.cli_title" = "附带 Intel PCM 命令行工具（build/bin/）";
+"api.cli_subtitle" = "共用 PcmMsrDriver.kext 驱动的原生 x86_64 命令行工具集";

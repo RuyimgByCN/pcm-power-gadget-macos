@@ -4,17 +4,23 @@ import SwiftUI
 enum DashboardTab: String, CaseIterable, Identifiable {
     case overview
     case perCore
+    case analysis
+    case hardware
     var id: String { rawValue }
     var title: String {
         switch self {
         case .overview: return L10n.tr("tab.overview")
         case .perCore: return L10n.tr("tab.per_core")
+        case .analysis: return L10n.tr("tab.analysis")
+        case .hardware: return L10n.tr("tab.hardware")
         }
     }
     var icon: String {
         switch self {
         case .overview: return "chart.xyaxis.line"
         case .perCore: return "cpu"
+        case .analysis: return "waveform.path.ecg"
+        case .hardware: return "server.rack"
         }
     }
 }
@@ -29,8 +35,7 @@ struct DashboardView: View {
 
     private let intervals = [250, 500, 1000, 2000]
 
-    @MainActor
-    init(store: TelemetryStore, client: TelemetryClient, themeManager: ThemeManager = .shared) {
+    init(store: TelemetryStore, client: TelemetryClient, themeManager: ThemeManager) {
         self.store = store
         self.client = client
         self.themeManager = themeManager
@@ -70,12 +75,21 @@ struct DashboardView: View {
                             connectionBanner
                         }
 
+                        if selectedTab == .overview || selectedTab == .analysis {
+                            ThrottleStatusStrip(sample: store.latest, hardware: store.hardwareInfo, palette: palette)
+                        }
+
                         kpiRow
 
-                        if selectedTab == .overview {
+                        switch selectedTab {
+                        case .overview:
                             overviewChartsGrid
-                        } else {
+                        case .perCore:
                             perCoreMonitorView
+                        case .analysis:
+                            AnalysisTabView(store: store, palette: palette)
+                        case .hardware:
+                            HardwareAndApiTabView(store: store, palette: palette)
                         }
 
                         footerStatusStrip
@@ -92,129 +106,150 @@ struct DashboardView: View {
     }
 
     private var headerToolbar: some View {
-        HStack(spacing: 12) {
-            HStack(spacing: 10) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [palette.powerColor, palette.primaryAccent],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
+        VStack(spacing: 8) {
+            HStack(spacing: 12) {
+                HStack(spacing: 10) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [palette.powerColor, palette.primaryAccent],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
                             )
-                        )
-                        .frame(width: 34, height: 34)
-                    Image(systemName: "bolt.fill")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(.white)
-                }
-                .shadow(color: palette.powerColor.opacity(0.28), radius: 5, x: 0, y: 2)
+                            .frame(width: 34, height: 34)
+                        Image(systemName: "bolt.fill")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(.white)
+                    }
+                    .shadow(color: palette.powerColor.opacity(0.28), radius: 5, x: 0, y: 2)
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(store.hardwareInfo?.cpuBrand ?? L10n.tr("app.title"))
-                        .font(.system(size: 14, weight: .semibold))
-                        .lineLimit(1)
-                    HStack(spacing: 6) {
-                        statusPill
-                        if let hw = store.hardwareInfo {
-                            Text(hw.isHybrid
-                                 ? L10n.fmt("toolbar.threads_hybrid_fmt", hw.numPCores, hw.numECores, hw.numLogicalCores)
-                                 : L10n.fmt("toolbar.threads_logical_fmt", hw.numLogicalCores))
-                                .font(.system(size: 10.5, weight: .medium))
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 2)
-                                .background(palette.chipBackground, in: Capsule())
-
-                            if hw.nominalGhz > 0 {
-                                Text(L10n.fmt("toolbar.base_ghz_fmt", hw.nominalGhz))
-                                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                                    .monospacedDigit()
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(store.hardwareInfo?.cpuBrand ?? L10n.tr("app.title"))
+                            .font(.system(size: 14, weight: .semibold))
+                            .lineLimit(1)
+                        HStack(spacing: 6) {
+                            statusPill
+                            if let hw = store.hardwareInfo {
+                                Text(hw.isHybrid
+                                     ? L10n.fmt("toolbar.threads_hybrid_fmt", hw.numPCores, hw.numECores, hw.numLogicalCores)
+                                     : L10n.fmt("toolbar.threads_logical_fmt", hw.numLogicalCores))
+                                    .font(.system(size: 10.5, weight: .medium))
                                     .foregroundStyle(.secondary)
+                                    .lineLimit(1)
                                     .padding(.horizontal, 7)
                                     .padding(.vertical, 2)
                                     .background(palette.chipBackground, in: Capsule())
+
+                                if hw.nominalGhz > 0 {
+                                    Text(L10n.fmt("toolbar.base_ghz_fmt", hw.nominalGhz))
+                                        .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                                        .monospacedDigit()
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 2)
+                                        .background(palette.chipBackground, in: Capsule())
+                                }
                             }
                         }
                     }
                 }
-            }
+                .layoutPriority(0)
 
-            Spacer(minLength: 8)
+                Spacer(minLength: 12)
 
-            tabSwitcher
+                HStack(spacing: 8) {
+                    themeMenu
+                        .fixedSize(horizontal: true, vertical: false)
 
-            Spacer(minLength: 8)
-
-            HStack(spacing: 8) {
-                themeMenu
-
-                Picker(L10n.tr("toolbar.interval.label"), selection: $store.samplingIntervalMs) {
-                    ForEach(intervals, id: \.self) { ms in
-                        Text("\(ms) ms").tag(ms)
-                    }
-                }
-                .labelsHidden()
-                .help(L10n.tr("toolbar.interval.help"))
-                .frame(width: 88)
-                .onChangeCompat(of: store.samplingIntervalMs) { newVal in
-                    if store.isDemoMode {
-                        store.startDemoMode()
-                    } else if store.connectionState.isLive {
-                        client.startDriverAndHelper(intervalMs: newVal)
-                    }
-                }
-
-                Button {
-                    store.isPaused.toggle()
-                } label: {
-                    Label(store.isPaused ? L10n.tr("toolbar.resume") : L10n.tr("toolbar.pause"),
-                          systemImage: store.isPaused ? "play.fill" : "pause.fill")
-                }
-                .buttonStyle(.bordered)
-
-                Button {
-                    store.toggleRecordingCSV()
-                } label: {
-                    Label(
-                        store.isRecordingCSV ? L10n.fmt("toolbar.stop_csv_fmt", store.recordedRowsCount) : L10n.tr("toolbar.record_csv"),
-                        systemImage: store.isRecordingCSV ? "stop.circle.fill" : "record.circle"
-                    )
-                }
-                .buttonStyle(.bordered)
-                .tint(store.isRecordingCSV ? .red : palette.primaryAccent)
-
-                if store.connectionState.isLive {
-                    Button(L10n.tr("toolbar.stop_helper")) {
-                        client.stopHelper()
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(store.isAdminActionInFlight)
-                } else {
-                    Button {
-                        client.startDriverAndHelper(intervalMs: store.samplingIntervalMs)
-                    } label: {
-                        if store.isAdminActionInFlight {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            Label(L10n.tr("toolbar.start_hardware"), systemImage: "play.circle.fill")
+                    Picker(L10n.tr("toolbar.interval.label"), selection: $store.samplingIntervalMs) {
+                        ForEach(intervals, id: \.self) { ms in
+                            Text(String(format: "%d ms", ms)).tag(ms)
                         }
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(palette.primaryAccent)
-                    .disabled(store.isAdminActionInFlight)
-                }
-
-                Button(store.isDemoMode ? L10n.tr("toolbar.exit_demo") : L10n.tr("toolbar.demo")) {
-                    if store.isDemoMode {
-                        store.stopDemoMode()
-                        client.refreshEnvironmentStatus()
-                    } else {
-                        store.startDemoMode()
+                    .labelsHidden()
+                    .help(L10n.tr("toolbar.interval.help"))
+                    .frame(width: 96)
+                    .onChangeCompat(of: store.samplingIntervalMs) { newVal in
+                        if store.isDemoMode {
+                            store.startDemoMode()
+                        } else if store.connectionState.isLive {
+                            client.startDriverAndHelper(intervalMs: newVal)
+                        }
                     }
+
+                    Button {
+                        store.isPaused.toggle()
+                    } label: {
+                        Label(store.isPaused ? L10n.tr("toolbar.resume") : L10n.tr("toolbar.pause"),
+                              systemImage: store.isPaused ? "play.fill" : "pause.fill")
+                    }
+                    .buttonStyle(.bordered)
+                    .fixedSize(horizontal: true, vertical: false)
+
+                    Button {
+                        store.toggleRecordingCSV()
+                    } label: {
+                        Label(
+                            store.isRecordingCSV ? L10n.fmt("toolbar.stop_csv_fmt", store.recordedRowsCount) : L10n.tr("toolbar.record_csv"),
+                            systemImage: store.isRecordingCSV ? "stop.circle.fill" : "record.circle"
+                        )
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(store.isRecordingCSV ? .red : palette.primaryAccent)
+                    .fixedSize(horizontal: true, vertical: false)
+
+                    if store.connectionState.isLive {
+                        Button(L10n.tr("toolbar.stop_helper")) {
+                            client.stopHelper()
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(store.isAdminActionInFlight)
+                        .fixedSize(horizontal: true, vertical: false)
+                    } else {
+                        Button {
+                            client.startDriverAndHelper(intervalMs: store.samplingIntervalMs)
+                        } label: {
+                            if store.isAdminActionInFlight {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Label(L10n.tr("toolbar.start_hardware"), systemImage: "play.circle.fill")
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(palette.primaryAccent)
+                        .disabled(store.isAdminActionInFlight)
+                        .fixedSize(horizontal: true, vertical: false)
+                    }
+
+                    Button(store.isDemoMode ? L10n.tr("toolbar.exit_demo") : L10n.tr("toolbar.demo")) {
+                        if store.isDemoMode {
+                            store.stopDemoMode()
+                            client.refreshEnvironmentStatus()
+                        } else {
+                            store.startDemoMode()
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(store.isDemoMode ? .purple : .secondary)
+                    .fixedSize(horizontal: true, vertical: false)
                 }
-                .buttonStyle(.bordered)
-                .tint(store.isDemoMode ? .purple : .secondary)
+            }
+
+            HStack(spacing: 12) {
+                tabSwitcher
+                Spacer()
+                if let latest = store.latest {
+                    Text(String(format: "%.1fs · %d samples", latest.elapsedS, store.samples.count))
+                        .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(palette.chipBackground, in: Capsule())
+                }
             }
         }
         .padding(.horizontal, 16)
@@ -223,7 +258,7 @@ struct DashboardView: View {
     }
 
     private var tabSwitcher: some View {
-        HStack(spacing: 3) {
+        HStack(spacing: 4) {
             ForEach(DashboardTab.allCases) { tab in
                 let isSelected = (selectedTab == tab)
                 Button {
@@ -233,9 +268,11 @@ struct DashboardView: View {
                         Image(systemName: tab.icon)
                             .font(.system(size: 11, weight: .semibold))
                         Text(tab.title)
-                            .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
+                            .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                            .lineLimit(1)
                     }
-                    .padding(.horizontal, 11)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .padding(.horizontal, 12)
                     .padding(.vertical, 5)
                     .background(
                         RoundedRectangle(cornerRadius: 7, style: .continuous)
@@ -246,6 +283,7 @@ struct DashboardView: View {
                             .strokeBorder(isSelected ? palette.primaryAccent.opacity(0.42) : Color.clear, lineWidth: 1)
                     )
                     .foregroundStyle(isSelected ? palette.primaryAccent : .secondary)
+                    .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                 }
                 .buttonStyle(.plain)
             }
@@ -843,10 +881,25 @@ private struct CoreGroupSection: View {
                         }
                         .frame(height: 5)
 
-                        Text(String(format: "IPC: %.2f", core.ipc))
-                            .font(.system(size: 10, design: .monospaced))
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
+                        HStack {
+                            Text(String(format: "IPC: %.2f", core.ipc))
+                                .font(.system(size: 10, design: .monospaced))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            if core.vcoreV > 0 {
+                                Text(String(format: "%.3fV", core.vcoreV))
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .monospacedDigit()
+                                    .foregroundStyle(palette.powerColor)
+                            }
+                            if core.l2HitPct >= 0 {
+                                Text(String(format: "L2 %.0f%%", core.l2HitPct))
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
                     }
                     .padding(11)
                     .background(

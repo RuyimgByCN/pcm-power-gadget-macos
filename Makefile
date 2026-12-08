@@ -80,6 +80,10 @@ PCM_COMMON_OBJS := $(patsubst $(PCM_SRC)/%.cpp,$(PCM_OBJ)/%.o,$(PCM_COMMON_SRCS)
 # ---------------------------------------------------------------------------
 PCM_CLI := $(BIN_DIR)/pcm
 PCM_POWER_CLI := $(BIN_DIR)/pcm-power
+PCM_MEMORY_CLI := $(BIN_DIR)/pcm-memory
+PCM_CORE_CLI := $(BIN_DIR)/pcm-core
+PCM_MSR_CLI := $(BIN_DIR)/pcm-msr
+PCM_PCICFG_CLI := $(BIN_DIR)/pcm-pcicfg
 GADGET_CORE := $(BIN_DIR)/pcm-gadget-core
 
 CLI_LDFLAGS := -arch x86_64 -isysroot $(SDKROOT) -mmacosx-version-min=$(MIN_MACOS_C) -L$(LIB_DIR) -lPcmMsr \
@@ -89,7 +93,7 @@ CLI_LDFLAGS := -arch x86_64 -isysroot $(SDKROOT) -mmacosx-version-min=$(MIN_MACO
 # ---------------------------------------------------------------------------
 # 4. Native macOS GUI App: PCM Power Gadget.app (macOS 14+ & macOS 12+)
 # ---------------------------------------------------------------------------
-APP_VERSION := 2.1.0
+APP_VERSION := 2.2.0
 APP_BUNDLE := $(BUILD_DIR)/PCM Power Gadget.app
 APP_BUNDLE_MACOS12 := $(BUILD_DIR)/macos12/PCM Power Gadget.app
 APP_STAMP := $(OBJ_DIR)/app.built
@@ -102,6 +106,7 @@ APP_SHARED_SRCS := \
 	$(APP_DIR)/Sources/Theme.swift \
 	$(APP_DIR)/Sources/TelemetryModels.swift \
 	$(APP_DIR)/Sources/TelemetryClient.swift \
+	$(APP_DIR)/Sources/AnalysisViews.swift \
 	$(APP_DIR)/Sources/DashboardView.swift
 APP_SRCS := \
 	$(APP_SHARED_SRCS) \
@@ -183,13 +188,13 @@ $(PCM_STATIC_LIB): $(PCM_COMMON_OBJS)
 	ar rcs $@ $^
 
 # --- CLI Tools ---
-cli: $(PCM_CLI) $(PCM_POWER_CLI)
+cli: $(PCM_CLI) $(PCM_POWER_CLI) $(PCM_MEMORY_CLI) $(PCM_CORE_CLI) $(PCM_MSR_CLI) $(PCM_PCICFG_CLI)
 
 $(PCM_CLI): $(PCM_SRC)/pcm.cpp $(PCM_STATIC_LIB) $(PCM_MSR_DYLIB) $(PATCH_STAMP)
 	@mkdir -p $(dir $@)
 	$(CXX) $(PCM_CXXFLAGS) $< $(PCM_STATIC_LIB) $(CLI_LDFLAGS) -o $@
 
-$(PCM_POWER_CLI): $(PCM_SRC)/pcm-power.cpp $(PCM_STATIC_LIB) $(PCM_MSR_DYLIB) $(PATCH_STAMP)
+$(BIN_DIR)/pcm-%: $(PCM_SRC)/pcm-%.cpp $(PCM_STATIC_LIB) $(PCM_MSR_DYLIB) $(PATCH_STAMP)
 	@mkdir -p $(dir $@)
 	$(CXX) $(PCM_CXXFLAGS) $< $(PCM_STATIC_LIB) $(CLI_LDFLAGS) -o $@
 
