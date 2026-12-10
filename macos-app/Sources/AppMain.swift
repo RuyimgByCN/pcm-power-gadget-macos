@@ -28,6 +28,13 @@ struct PCMPowerGadgetApp: App {
             )
         }
         .defaultSize(width: 1180, height: 800)
+        .commands {
+            CommandGroup(after: .appInfo) {
+                Button(L10n.tr("update.menu_item")) {
+                    UpdateChecker.shared.checkAndPresentSheet()
+                }
+            }
+        }
 
         MenuBarExtra {
             MenuBarPopoverView(
@@ -62,6 +69,7 @@ private struct MenuBarPopoverView: View {
     let client: TelemetryClient
     @ObservedObject var themeManager: ThemeManager
     let openMainWindow: () -> Void
+    @ObservedObject private var updateChecker = UpdateChecker.shared
 
     private var palette: ThemePalette {
         themeManager.palette
@@ -166,6 +174,13 @@ private struct MenuBarPopoverView: View {
                     }
                 }
                 .menuStyle(.borderedButton)
+            }
+
+            if case .updateAvailable(let info) = updateChecker.state {
+                MenuBarUpdateBanner(info: info, palette: palette) {
+                    openMainWindow()
+                    updateChecker.isSheetPresented = true
+                }
             }
 
             HStack {

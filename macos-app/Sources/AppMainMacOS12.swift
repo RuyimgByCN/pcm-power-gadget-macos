@@ -31,6 +31,13 @@ struct PCMPowerGadgetApp: App {
             )
             .frame(minWidth: 980, idealWidth: 1180, minHeight: 680, idealHeight: 800)
         }
+        .commands {
+            CommandGroup(after: .appInfo) {
+                Button(L10n.tr("update.menu_item")) {
+                    UpdateChecker.shared.checkAndPresentSheet()
+                }
+            }
+        }
     }
 }
 
@@ -144,6 +151,7 @@ private struct MenuBarPopoverViewMacOS12: View {
     let client: TelemetryClient
     @ObservedObject var themeManager: ThemeManager
     let openMainWindow: () -> Void
+    @ObservedObject private var updateChecker = UpdateChecker.shared
 
     private var palette: ThemePalette {
         themeManager.palette
@@ -244,6 +252,13 @@ private struct MenuBarPopoverViewMacOS12: View {
                     }
                 }
                 .menuStyle(.borderedButton)
+            }
+
+            if case .updateAvailable(let info) = updateChecker.state {
+                MenuBarUpdateBanner(info: info, palette: palette) {
+                    openMainWindow()
+                    updateChecker.isSheetPresented = true
+                }
             }
 
             HStack {

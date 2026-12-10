@@ -8,8 +8,8 @@
 
 - **新版 Intel PCM 底座**：基于最新上游 `intel/pcm`（`8574a1f`）恢复并升级 `MacMSRDriver`，内核态每核解析 `CPUID 0x1F` 与 `0x1A` 混合核心拓扑。
 - **原生 SwiftUI 界面（提供 `macOS 14+` 与 `macOS 12+` 双安装包）**：零 Electron/Python 后台开销：
-  - **macOS 14.0+（Sonoma ～ macOS 26）**：原生 SwiftUI + Swift Charts + `MenuBarExtra`（`PCM-Power-Gadget-2.3.0-macOS14+.dmg`）
-  - **macOS 12.0+（Monterey ～ macOS 26）**：纯 SwiftUI `Canvas` 自绘曲线 + AppKit `NSStatusItem` 菜单栏，无 `Charts.framework` 依赖（`PCM-Power-Gadget-2.3.0-macOS12+.dmg`）
+  - **macOS 14.0+（Sonoma ～ macOS 26）**：原生 SwiftUI + Swift Charts + `MenuBarExtra`（`PCM-Power-Gadget-2.3.1-macOS14+.dmg`）
+  - **macOS 12.0+（Monterey ～ macOS 26）**：纯 SwiftUI `Canvas` 自绘曲线 + AppKit `NSStatusItem` 菜单栏，无 `Charts.framework` 依赖（`PCM-Power-Gadget-2.3.1-macOS12+.dmg`）
   - **5 套内置主题**：工具栏与菜单栏弹窗均支持一键切换并自动记住偏好——**跟随系统（System）**、**曜石暗黑（Obsidian Dark）**、**经典英特尔蓝（Intel Classic）**、**赛博霓虹（Cyberpunk Neon）**、**北欧浅灰（Nordic Light）**。
   - **总览与逐核下钻**：KPI 指标卡集成 Sparkline 趋势与进度条，实时绘制四大曲线；逐核监控卡片点击可弹出 **单核详情面板**（单核 TMA L1、单核 C-State、`GIPS`、`Vcore`、`L2/L3 命中率`）。
   - **性能剖析标签页（`性能剖析`）**：
@@ -24,7 +24,7 @@
 - **逐核监控与菜单栏实时读数**：支持切换 P-Core / E-Core 逐核卡片视图，以及顶部菜单栏实时显示 `⚡ 功耗 · 频率 · 温度`。
 - **PowerLog 兼容 CSV 导出**：支持一键录制并导出标准 CSV 日志。
 - **自动双语切换**：根据系统语言自动切换 **简体中文（`zh-Hans`）** 与 **英文（`en`）**。
-- **DMG 一体化安装包**：生成 `PCM-Power-Gadget-2.3.0-macOS14+.dmg` 与 `PCM-Power-Gadget-2.3.0-macOS12+.dmg`，均内置 `.app`、驱动 `PcmMsrDriver.kext`、采集服务与运维脚本。
+- **DMG 一体化安装包**：生成 `PCM-Power-Gadget-2.3.1-macOS14+.dmg` 与 `PCM-Power-Gadget-2.3.1-macOS12+.dmg`，均内置 `.app`、驱动 `PcmMsrDriver.kext`、采集服务与运维脚本。
 
 ## 运行与编译要求
 
@@ -52,16 +52,16 @@ make lib cli      # 编译 libPcmMsr.dylib、libpcm.a 及全部 9 个 CLI 工具
 make core         # 编译采集引擎 build/bin/pcm-gadget-core
 make app          # 编译打包 build/PCM Power Gadget.app (macOS 14+, Swift Charts)
 make app-macos12  # 编译打包 build/macos12/PCM Power Gadget.app (macOS 12+, SwiftUI Canvas)
-make dmg          # 生成 build/PCM-Power-Gadget-2.3.0-macOS14+.dmg
-make dmg-macos12  # 生成 build/PCM-Power-Gadget-2.3.0-macOS12+.dmg
+make dmg          # 生成 build/PCM-Power-Gadget-2.3.1-macOS14+.dmg
+make dmg-macos12  # 生成 build/PCM-Power-Gadget-2.3.1-macOS12+.dmg
 ```
 
 ## 安装与使用
 
 ### 1. GUI 桌面版（DMG）
 1. 按你的系统版本选择对应安装包：
-   - **macOS 14.0+（Sonoma / Sequoia / macOS 26）**：`PCM-Power-Gadget-2.3.0-macOS14+.dmg`
-   - **macOS 12.0+（Monterey / Ventura ～ macOS 26）**：`PCM-Power-Gadget-2.3.0-macOS12+.dmg`
+   - **macOS 14.0+（Sonoma / Sequoia / macOS 26）**：`PCM-Power-Gadget-2.3.1-macOS14+.dmg`
+   - **macOS 12.0+（Monterey / Ventura ～ macOS 26）**：`PCM-Power-Gadget-2.3.1-macOS12+.dmg`
    打开 DMG，将 **PCM Power Gadget.app** 拖入 **Applications**。
 2. 运行 **PCM Power Gadget**，点击右上角 **启动硬件采集** 并输入管理员密码，即可自动安装加载内置的 `PcmMsrDriver.kext` 并开始实时监控（默认采样间隔 `1000 ms`）。
 3. 未加载驱动时也可以点击 **演示** 预览完整界面。

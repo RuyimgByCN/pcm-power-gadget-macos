@@ -273,3 +273,33 @@
 "pcie.search_placeholder" = "按设备名、厂商、VID/DID 或总线过滤...";
 "pcie.refresh" = "刷新";
 "pcie.count_fmt" = "共 %d 个设备";
+
+/* GitHub Star 与关于开源 */
+"toolbar.star" = "点个 Star";
+"toolbar.star.help" = "在 GitHub 为本项目点个 Star 支持开源";
+"about.title" = "关于与开源";
+"about.subtitle" = "基于 Intel PCM 与 PcmMsrDriver.kext 构建 · BSD-3-Clause 开源协议";
+"about.body" = "如果这个工具对你有帮助，欢迎到 GitHub 点个 Star 支持持续维护，也可以提交 Issue 反馈机型适配或功能建议。";
+"about.star_button" = "GitHub 点个 Star";
+"about.issue_button" = "反馈 Issue";
+
+/* 检查更新 */
+"update.menu_item" = "检查更新…";
+"update.check_button" = "检查更新";
+"update.checking" = "正在检查更新…";
+"update.up_to_date_fmt" = "当前已是最新版本 (v%@)";
+"update.available_pill_fmt" = "新版本 v%@";
+"update.available_title_fmt" = "发现新版本 v%@";
+"update.available_inline_fmt" = "发现新版本 v%@ 可供下载";
+"update.version_compare_fmt" = "当前版本 v%@ → 最新版本 v%@";
+"update.download_dmg" = "下载安装包 (DMG)";
+"update.view_release" = "查看发布页";
+"update.view_details" = "查看更新";
+"update.retry" = "重试";
+"update.close" = "关闭";
+"update.release_notes" = "更新说明";
+"update.sheet.title" = "软件更新";
+"update.error.rate_limit" = "GitHub API 请求频率受限，请稍后再试。";
+"update.error.http_fmt" = "服务器返回 HTTP %d。";
+"update.error.invalid_response" = "无法解析 GitHub Release 响应数据。";
+"update.error.failed_fmt" = "检查更新失败：%@";

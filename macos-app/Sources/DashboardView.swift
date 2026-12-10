@@ -33,6 +33,7 @@ struct DashboardView: View {
     @ObservedObject var store: TelemetryStore
     let client: TelemetryClient
     @ObservedObject var themeManager: ThemeManager
+    @ObservedObject private var updateChecker = UpdateChecker.shared
 
     @State private var selectedTab: DashboardTab = .overview
     @State private var copiedCommand = false
@@ -108,8 +109,12 @@ struct DashboardView: View {
         .sheet(item: $selectedCoreItem) { item in
             CoreDetailSheet(store: store, coreId: item.id, palette: palette)
         }
+        .sheet(isPresented: $updateChecker.isSheetPresented) {
+            UpdateCheckSheet(checker: updateChecker, palette: palette)
+        }
         .onAppear {
             themeManager.applyWindowAppearance()
+            updateChecker.checkOnStartupIfNeeded()
         }
     }
 
@@ -258,11 +263,66 @@ struct DashboardView: View {
                         .padding(.vertical, 3)
                         .background(palette.chipBackground, in: Capsule())
                 }
+                if case .updateAvailable(let info) = updateChecker.state {
+                    updateAvailablePill(info)
+                }
+                githubStarPill
             }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .background(palette.toolbarBackground)
+    }
+
+    private var githubStarPill: some View {
+        Button {
+            if let url = URL(string: "https://github.com/RuyimgByCN/pcm-power-gadget-macos") {
+                NSWorkspace.shared.open(url)
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "star.fill")
+                    .font(.system(size: 10, weight: .semibold))
+                Text(L10n.tr("toolbar.star"))
+                    .font(.system(size: 10.5, weight: .medium))
+                    .lineLimit(1)
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            .foregroundStyle(palette.powerColor)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 3.5)
+            .background(palette.powerColor.opacity(0.12), in: Capsule())
+            .overlay(
+                Capsule().strokeBorder(palette.powerColor.opacity(0.30), lineWidth: 0.8)
+            )
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help(L10n.tr("toolbar.star.help"))
+    }
+
+    private func updateAvailablePill(_ info: ReleaseUpdateInfo) -> some View {
+        Button {
+            updateChecker.isSheetPresented = true
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.system(size: 10, weight: .semibold))
+                Text(L10n.fmt("update.available_pill_fmt", info.version))
+                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                    .lineLimit(1)
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            .foregroundStyle(palette.utilColor)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 3.5)
+            .background(palette.utilColor.opacity(0.14), in: Capsule())
+            .overlay(
+                Capsule().strokeBorder(palette.utilColor.opacity(0.35), lineWidth: 0.8)
+            )
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     private var tabSwitcher: some View {

@@ -273,3 +273,33 @@
 "pcie.search_placeholder" = "Filter by name, vendor, ID or bus...";
 "pcie.refresh" = "Refresh";
 "pcie.count_fmt" = "%d devices";
+
+/* GitHub Star & About */
+"toolbar.star" = "Star";
+"toolbar.star.help" = "Star PCM Power Gadget on GitHub";
+"about.title" = "About & Open Source";
+"about.subtitle" = "Built on Intel PCM & PcmMsrDriver.kext · BSD-3-Clause License";
+"about.body" = "If this tool is helpful to you, please consider starring the repository on GitHub or opening an issue for hardware support and feature requests.";
+"about.star_button" = "Star on GitHub";
+"about.issue_button" = "Report Issue";
+
+/* Software Update */
+"update.menu_item" = "Check for Updates…";
+"update.check_button" = "Check for Updates";
+"update.checking" = "Checking for updates…";
+"update.up_to_date_fmt" = "You're up to date (v%@).";
+"update.available_pill_fmt" = "Update v%@";
+"update.available_title_fmt" = "New Version v%@ Available";
+"update.available_inline_fmt" = "New version v%@ is available";
+"update.version_compare_fmt" = "Current v%@ → Latest v%@";
+"update.download_dmg" = "Download DMG";
+"update.view_release" = "Release Page";
+"update.view_details" = "View Update";
+"update.retry" = "Retry";
+"update.close" = "Close";
+"update.release_notes" = "Release Notes";
+"update.sheet.title" = "Software Update";
+"update.error.rate_limit" = "GitHub API rate limit reached. Please try again later.";
+"update.error.http_fmt" = "Server returned HTTP %d.";
+"update.error.invalid_response" = "Invalid response from GitHub Releases.";
+"update.error.failed_fmt" = "Update check failed: %@";

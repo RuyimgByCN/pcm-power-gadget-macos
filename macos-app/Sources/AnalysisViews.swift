@@ -163,6 +163,7 @@ struct HardwareAndApiTabView: View {
                 ReadOnlyMSRInspectorCard(hardware: store.hardwareInfo, palette: palette)
                 PCIeBrowserCard(palette: palette)
             }
+            AboutOpenSourceCard(palette: palette)
         }
     }
 }
@@ -1047,5 +1048,132 @@ private struct HorizontalBarRow: View {
                 .monospacedDigit()
                 .frame(width: 78, alignment: .trailing)
         }
+    }
+}
+
+private struct AboutOpenSourceCard: View {
+    let palette: ThemePalette
+    @ObservedObject private var updateChecker = UpdateChecker.shared
+
+    private var isChecking: Bool {
+        if case .checking = updateChecker.state { return true }
+        return false
+    }
+
+    var body: some View {
+        EngineeringCard(
+            title: L10n.tr("about.title"),
+            subtitle: L10n.tr("about.subtitle"),
+            icon: "star.circle.fill",
+            badgeText: "v\(updateChecker.currentVersion)",
+            accent: palette.powerColor,
+            palette: palette
+        ) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .center, spacing: 14) {
+                    Text(L10n.tr("about.body"))
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Spacer(minLength: 12)
+
+                    HStack(spacing: 8) {
+                        Button {
+                            updateChecker.checkForUpdates(userInitiated: true)
+                        } label: {
+                            if isChecking {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Label(L10n.tr("update.check_button"), systemImage: "arrow.triangle.2.circlepath")
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(isChecking)
+                        .fixedSize(horizontal: true, vertical: false)
+
+                        Button {
+                            NSWorkspace.shared.open(UpdateChecker.repoURL)
+                        } label: {
+                            Label(L10n.tr("about.star_button"), systemImage: "star.fill")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(palette.powerColor)
+                        .fixedSize(horizontal: true, vertical: false)
+
+                        Button {
+                            NSWorkspace.shared.open(UpdateChecker.issuesURL)
+                        } label: {
+                            Label(L10n.tr("about.issue_button"), systemImage: "exclamationmark.bubble")
+                        }
+                        .buttonStyle(.bordered)
+                        .fixedSize(horizontal: true, vertical: false)
+                    }
+                }
+
+                if updateChecker.state != .idle {
+                    updateStatusBanner
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var updateStatusBanner: some View {
+        HStack(spacing: 8) {
+            switch updateChecker.state {
+            case .idle:
+                EmptyView()
+            case .checking:
+                ProgressView()
+                    .controlSize(.small)
+                Text(L10n.tr("update.checking"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                Spacer()
+            case .upToDate(let latest):
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 12))
+                    .foregroundStyle(palette.utilColor)
+                Text(L10n.fmt("update.up_to_date_fmt", latest))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(palette.utilColor)
+                Spacer()
+            case .updateAvailable(let info):
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.system(size: 12))
+                    .foregroundStyle(palette.powerColor)
+                Text(L10n.fmt("update.available_inline_fmt", info.version))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(palette.powerColor)
+                Spacer()
+                Button(L10n.tr("update.view_details")) {
+                    updateChecker.isSheetPresented = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .fixedSize(horizontal: true, vertical: false)
+
+                Button(L10n.tr("update.download_dmg")) {
+                    updateChecker.openDownload(info)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(palette.powerColor)
+                .controlSize(.small)
+                .fixedSize(horizontal: true, vertical: false)
+            case .failed(let msg):
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 12))
+                    .foregroundStyle(palette.tempColor)
+                Text(L10n.fmt("update.error.failed_fmt", msg))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer()
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(palette.chipBackground, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 }
