@@ -2,7 +2,24 @@
 
 [English](README.md) | 简体中文
 
+[![Release](https://img.shields.io/github/v/release/RuyimgByCN/pcm-power-gadget-macos?color=F59E0B&label=最新版本)](https://github.com/RuyimgByCN/pcm-power-gadget-macos/releases/latest)
+[![Platform](https://img.shields.io/badge/macOS-12%20–%2026%20%7C%20Intel%20x86__64-0071C5)](https://github.com/RuyimgByCN/pcm-power-gadget-macos/releases)
+[![License](https://img.shields.io/badge/License-BSD--3--Clause-22C55E.svg)](https://github.com/RuyimgByCN/pcm-power-gadget-macos/blob/main/LICENSE)
+[![Stars](https://img.shields.io/github/stars/RuyimgByCN/pcm-power-gadget-macos?style=social)](https://github.com/RuyimgByCN/pcm-power-gadget-macos/stargazers)
+
 基于最新版 **[Intel® Performance Counter Monitor (Intel® PCM)](https://github.com/intel/pcm)** 移植的原生 macOS（`x86_64`）功耗、频率、温度与性能监控工具，用于替代已停更的 **Intel Power Gadget**，并原生支持 **Intel 第 12 代及更新混合架构（P-Core / E-Core）**。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark-zh.png" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/overview-light-zh.png" />
+    <img alt="PCM Power Gadget 主界面" src="docs/screenshots/overview-dark-zh.png" width="100%" />
+  </picture>
+</p>
+
+| 浅色主题（北欧浅灰） | 逐核监控（P 核 / E 核） | 性能剖析（缓存 / IMC / C-State / PMU） |
+| :---: | :---: | :---: |
+| ![北欧浅灰总览](docs/screenshots/overview-light-zh.png) | ![逐核监控](docs/screenshots/percore-dark-zh.png) | ![性能剖析](docs/screenshots/analysis-dark-zh.png) |
 
 ## 核心特性
 

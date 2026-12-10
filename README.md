@@ -2,7 +2,24 @@
 
 English | [简体中文](README.zh-CN.md)
 
+[![Release](https://img.shields.io/github/v/release/RuyimgByCN/pcm-power-gadget-macos?color=F59E0B&label=Release)](https://github.com/RuyimgByCN/pcm-power-gadget-macos/releases/latest)
+[![Platform](https://img.shields.io/badge/macOS-12%20–%2026%20%7C%20Intel%20x86__64-0071C5)](https://github.com/RuyimgByCN/pcm-power-gadget-macos/releases)
+[![License](https://img.shields.io/badge/License-BSD--3--Clause-22C55E.svg)](https://github.com/RuyimgByCN/pcm-power-gadget-macos/blob/main/LICENSE)
+[![Stars](https://img.shields.io/github/stars/RuyimgByCN/pcm-power-gadget-macos?style=social)](https://github.com/RuyimgByCN/pcm-power-gadget-macos/stargazers)
+
 A modern native macOS (`x86_64`) desktop power, frequency, thermal, and performance monitor built on top of the latest **[Intel® Performance Counter Monitor (Intel® PCM)](https://github.com/intel/pcm)**. Designed as a modern successor to the discontinued **Intel Power Gadget**, with full support for **12th Gen+ Alder Lake / Raptor Lake hybrid P-Core & E-Core processors**.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark-en.png" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/overview-light-en.png" />
+    <img alt="PCM Power Gadget Overview Dashboard" src="docs/screenshots/overview-dark-en.png" width="100%" />
+  </picture>
+</p>
+
+| Light Theme (Nordic Light) | Per-Core Monitor (P-Core / E-Core) | Performance Analysis (Cache / IMC / C-States / PMU) |
+| :---: | :---: | :---: |
+| ![Nordic Light Overview](docs/screenshots/overview-light-en.png) | ![Per-Core Monitor](docs/screenshots/percore-dark-en.png) | ![Performance Analysis](docs/screenshots/analysis-dark-en.png) |
 
 ## Features
 
