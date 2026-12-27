@@ -35,6 +35,21 @@
 "toolbar.base_ghz_fmt" = "基准 %.2f GHz";
 "toolbar.theme.label" = "主题";
 "toolbar.theme.help" = "切换界面主题";
+"settings.title" = "设置";
+"settings.section.look" = "外观";
+"settings.history" = "曲线长度";
+"settings.history.samples" = "%d 点";
+"settings.history.help" = "图上保留多少个采样点。点数乘采样间隔，就是大约的时间范围。";
+"settings.update_startup" = "启动时检查更新";
+"settings.update_startup.help" = "打开应用后自动看有没有新版本。关掉之后，仍可从菜单里手动检查。";
+"settings.section.collect" = "采集";
+"settings.section.app" = "应用";
+"settings.pmu" = "PMU 预设";
+"settings.autostart" = "开机自动采集";
+"settings.autostart.help" = "硬件采集：授权一次后安装系统服务，开机就开始采集，之后不再问管理员密码。不会打开应用窗口。第一次加载驱动可能还要在「系统设置 → 隐私与安全性」里允许并重启一次。改采样间隔会再要一次密码。";
+"settings.login" = "登录时打开应用";
+"settings.login.help" = "只打开本应用，不用管理员密码，也不会启动硬件采集。采集请用上面的「开机自动采集」。记下的是当前这个 App 的位置，挪走之后要重新开关一次。";
+"settings.login.failed" = "无法设置登录时打开应用。";
 
 /* 主题 */
 "theme.system" = "跟随系统";

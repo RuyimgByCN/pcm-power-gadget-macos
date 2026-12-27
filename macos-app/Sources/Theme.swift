@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import SwiftUI
 
 enum AppTheme: String, CaseIterable, Identifiable {
@@ -267,5 +268,227 @@ final class ThemeManager: ObservableObject {
 
     func applyWindowAppearance() {
         NSApp?.appearance = current.nsAppearance
+    }
+}
+
+enum AppSettingsOpener {
+    @MainActor private static var window: NSWindow?
+
+    @MainActor
+    static func open(store: TelemetryStore, client: TelemetryClient, themeManager: ThemeManager) {
+        NSApp.activate(ignoringOtherApps: true)
+        if let window {
+            window.makeKeyAndOrderFront(nil)
+            return
+        }
+        let host = NSHostingController(
+            rootView: AppSettingsForm(store: store, client: client, themeManager: themeManager)
+                .preferredColorScheme(themeManager.current.preferredColorScheme)
+        )
+        let panel = NSWindow(contentViewController: host)
+        panel.title = L10n.tr("settings.title")
+        panel.styleMask = [.titled, .closable]
+        panel.isReleasedWhenClosed = false
+        panel.center()
+        window = panel
+        DispatchQueue.main.async {
+            panel.makeKeyAndOrderFront(nil)
+        }
+    }
+}
+
+enum AppLoginItem {
+    static let label = "com.pcm.powergadget.login"
+
+    static var plistURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/LaunchAgents/\(label).plist")
+    }
+
+    static var isEnabled: Bool {
+        FileManager.default.fileExists(atPath: plistURL.path)
+    }
+
+    static func setEnabled(_ enabled: Bool) throws {
+        let url = plistURL
+        let domain = "gui/\(getuid())"
+        if !enabled {
+            _ = runLaunchctl(["bootout", "\(domain)/\(label)"])
+            try? FileManager.default.removeItem(at: url)
+            return
+        }
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let data = try makePlist(bundlePath: Bundle.main.bundlePath)
+        try data.write(to: url)
+        _ = runLaunchctl(["bootout", "\(domain)/\(label)"])
+        let loaded = runLaunchctl(["bootstrap", domain, url.path])
+        if loaded.status != 0 {
+            try? FileManager.default.removeItem(at: url)
+            let detail = loaded.stderr.isEmpty ? L10n.tr("settings.login.failed") : loaded.stderr
+            throw CocoaError(.coderInvalidValue, userInfo: [NSLocalizedDescriptionKey: detail])
+        }
+    }
+
+    static func makePlist(bundlePath: String) throws -> Data {
+        let obj: [String: Any] = [
+            "Label": label,
+            "ProgramArguments": ["/usr/bin/open", bundlePath],
+            "RunAtLoad": true
+        ]
+        let data = try PropertyListSerialization.data(fromPropertyList: obj, format: .xml, options: 0)
+        let check = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+        let args = check?["ProgramArguments"] as? [String]
+        assert(args?.first == "/usr/bin/open")
+        assert(args?.last == bundlePath)
+        assert(check?["RunAtLoad"] as? Bool == true)
+        assert(check?["KeepAlive"] == nil)
+        return data
+    }
+
+    private static func runLaunchctl(_ args: [String]) -> (status: Int32, stderr: String) {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+        proc.arguments = args
+        let err = Pipe()
+        proc.standardError = err
+        proc.standardOutput = Pipe()
+        do {
+            try proc.run()
+            proc.waitUntilExit()
+        } catch {
+            return (1, error.localizedDescription)
+        }
+        let text = String(data: err.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return (proc.terminationStatus, text)
+    }
+}
+
+struct AppSettingsForm: View {
+    @ObservedObject var store: TelemetryStore
+    let client: TelemetryClient
+    @ObservedObject var themeManager: ThemeManager
+
+    private let intervals = [250, 500, 1000, 2000]
+    @AppStorage(TelemetryClient.autoStartDefaultsKey) private var autoStart = false
+    @State private var launchAtLogin = AppLoginItem.isEnabled
+    @State private var checkUpdatesOnStartup = UpdateChecker.checksOnStartup
+    private let historyLengths = [60, 120, 300, 600]
+
+    private var autoStartBinding: Binding<Bool> {
+        Binding(
+            get: { autoStart },
+            set: { newValue in
+                if newValue {
+                    client.installBootDaemon(intervalMs: store.samplingIntervalMs, pmuPreset: store.selectedPmuPreset.rawValue)
+                } else {
+                    client.removeBootDaemon()
+                }
+            }
+        )
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            settingsSection(L10n.tr("settings.section.look"))
+            Picker(L10n.tr("toolbar.theme.label"), selection: $themeManager.current) {
+                ForEach(AppTheme.allCases) { theme in
+                    Text(theme.localizedName).tag(theme)
+                }
+            }
+            Picker(L10n.tr("settings.history"), selection: $store.historyCapacity) {
+                ForEach(historyLengths, id: \.self) { count in
+                    Text(L10n.fmt("settings.history.samples", count)).tag(count)
+                }
+            }
+            .onChangeCompat(of: store.historyCapacity) { newVal in
+                UserDefaults.standard.set(newVal, forKey: historyCapacityDefaultsKey)
+                store.trimHistory(to: newVal)
+            }
+            settingsNote(L10n.tr("settings.history.help"))
+
+            settingsSection(L10n.tr("settings.section.collect"))
+            Picker(L10n.tr("toolbar.interval.label"), selection: $store.samplingIntervalMs) {
+                ForEach(intervals, id: \.self) { ms in
+                    Text(String(format: "%d ms", ms)).tag(ms)
+                }
+            }
+            .onChangeCompat(of: store.samplingIntervalMs) { newVal in
+                client.applyCollectionPreference(intervalMs: newVal, preset: store.selectedPmuPreset)
+            }
+            Picker(L10n.tr("settings.pmu"), selection: $store.selectedPmuPreset) {
+                ForEach(PMUPreset.allCases) { preset in
+                    Text(preset.localizedName).tag(preset)
+                }
+            }
+            .onChangeCompat(of: store.selectedPmuPreset) { newVal in
+                client.applyCollectionPreference(intervalMs: store.samplingIntervalMs, preset: newVal)
+            }
+            settingsNote(store.selectedPmuPreset.localizedDesc)
+            Toggle(L10n.tr("settings.autostart"), isOn: autoStartBinding)
+            settingsNote(L10n.tr("settings.autostart.help"))
+
+            settingsSection(L10n.tr("settings.section.app"))
+            Toggle(L10n.tr("settings.login"), isOn: launchAtLoginBinding)
+            settingsNote(L10n.tr("settings.login.help"))
+            Toggle(L10n.tr("settings.update_startup"), isOn: $checkUpdatesOnStartup)
+                .onChangeCompat(of: checkUpdatesOnStartup) { newVal in
+                    UserDefaults.standard.set(newVal, forKey: UpdateChecker.startupCheckKey)
+                }
+            settingsNote(L10n.tr("settings.update_startup.help"))
+
+            settingsSection(L10n.tr("about.title"))
+            Text("v\(UpdateChecker.shared.currentVersion)")
+                .font(.system(size: 12, weight: .semibold, design: .monospaced))
+            settingsNote(L10n.tr("about.subtitle"))
+            settingsNote(L10n.tr("about.body"))
+            HStack(spacing: 8) {
+                Button {
+                    NSWorkspace.shared.open(UpdateChecker.repoURL)
+                } label: {
+                    Label(L10n.tr("about.star_button"), systemImage: "star.fill")
+                }
+                .buttonStyle(.borderedProminent)
+                Button {
+                    NSWorkspace.shared.open(UpdateChecker.issuesURL)
+                } label: {
+                    Label(L10n.tr("about.issue_button"), systemImage: "exclamationmark.bubble")
+                }
+                .buttonStyle(.bordered)
+            }
+        }
+        .onAppear {
+            launchAtLogin = AppLoginItem.isEnabled
+        }
+        .padding(20)
+        .frame(width: 420)
+    }
+
+    private var launchAtLoginBinding: Binding<Bool> {
+        Binding(
+            get: { launchAtLogin },
+            set: { newValue in
+                do {
+                    try AppLoginItem.setEnabled(newValue)
+                } catch {
+                    store.lastActionError = error.localizedDescription
+                }
+                launchAtLogin = AppLoginItem.isEnabled
+            }
+        )
+    }
+
+    private func settingsSection(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .padding(.top, 4)
+    }
+
+    private func settingsNote(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

@@ -64,12 +64,19 @@ final class UpdateChecker: ObservableObject {
     @Published var state: UpdateCheckState = .idle
     @Published var isSheetPresented = false
 
+    static let startupCheckKey = "pcm.checkUpdatesOnStartup"
+
+    static var checksOnStartup: Bool {
+        if UserDefaults.standard.object(forKey: startupCheckKey) == nil { return true }
+        return UserDefaults.standard.bool(forKey: startupCheckKey)
+    }
+
     private var hasCheckedOnStartup = false
 
     var currentVersion: String {
         let v = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        return (v?.isEmpty == false) ? v! : "2.3.1"
+        return (v?.isEmpty == false) ? v! : "2.4.0"
     }
 
     var isMacOS12Build: Bool {
@@ -80,6 +87,7 @@ final class UpdateChecker: ObservableObject {
     private init() {}
 
     func checkOnStartupIfNeeded() {
+        guard Self.checksOnStartup else { return }
         guard !hasCheckedOnStartup else { return }
         hasCheckedOnStartup = true
         Task { [weak self] in

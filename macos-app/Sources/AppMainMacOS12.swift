@@ -84,13 +84,13 @@ final class LegacyAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private static func formatMenuBarLabel(_ sample: TelemetrySample?) -> String {
-        guard let s = sample else {
+        guard let sample = sample else {
             return "⚡ PCM"
         }
-        let w = s.pkgW >= 0 ? String(format: "%.1fW", s.pkgW) : "--W"
-        let g = String(format: "%.2fGHz", s.freqAllGhz)
-        let t = s.pkgTempC > 0 ? String(format: "%.0f°C", s.pkgTempC) : "--°C"
-        return "⚡ \(w) · \(g) · \(t)"
+        let watts = sample.pkgW >= 0 ? String(format: "%.1fW", sample.pkgW) : "--W"
+        let gigahertz = String(format: "%.2fGHz", sample.freqAllGhz)
+        let temp = sample.pkgTempC > 0 ? String(format: "%.0f°C", sample.pkgTempC) : "--°C"
+        return "⚡ \(watts) · \(gigahertz) · \(temp)"
     }
 
     @objc private func togglePopover(_ sender: AnyObject?) {
@@ -168,6 +168,13 @@ private struct MenuBarPopoverViewMacOS12: View {
                         .font(.system(size: 13, weight: .semibold))
                 }
                 Spacer()
+                Button {
+                    AppSettingsOpener.open(store: store, client: client, themeManager: themeManager)
+                } label: {
+                    Image(systemName: "gearshape")
+                }
+                .buttonStyle(.borderless)
+                .help(L10n.tr("settings.title"))
                 Text(store.connectionState.label)
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(store.connectionState.isLive ? palette.utilColor : .secondary)
@@ -181,37 +188,37 @@ private struct MenuBarPopoverViewMacOS12: View {
 
             Divider()
 
-            if let s = store.latest {
+            if let sample = store.latest {
                 VStack(alignment: .leading, spacing: 6) {
                     metricRow(
                         label: L10n.tr("menubar.package_power"),
-                        value: s.pkgW >= 0 ? String(format: "%.2f W", s.pkgW) : "--",
+                        value: sample.pkgW >= 0 ? String(format: "%.2f W", sample.pkgW) : "--",
                         color: palette.powerColor,
                         bold: true
                     )
                     metricRow(
                         label: L10n.tr("menubar.all_core_freq"),
-                        value: String(format: "%.2f GHz", s.freqAllGhz),
+                        value: String(format: "%.2f GHz", sample.freqAllGhz),
                         color: palette.freqColor,
                         bold: true
                     )
-                    if s.freqPAvgGhz >= 0 && s.freqEAvgGhz >= 0 {
+                    if sample.freqPAvgGhz >= 0 && sample.freqEAvgGhz >= 0 {
                         metricRow(
                             label: L10n.tr("menubar.pe_avg"),
-                            value: String(format: "%.2f / %.2f GHz", s.freqPAvgGhz, s.freqEAvgGhz),
+                            value: String(format: "%.2f / %.2f GHz", sample.freqPAvgGhz, sample.freqEAvgGhz),
                             color: .primary,
                             bold: false
                         )
                     }
                     metricRow(
                         label: L10n.tr("menubar.package_temp"),
-                        value: s.pkgTempC > 0 ? String(format: "%.0f °C", s.pkgTempC) : "--",
+                        value: sample.pkgTempC > 0 ? String(format: "%.0f °C", sample.pkgTempC) : "--",
                         color: palette.tempColor,
                         bold: true
                     )
                     metricRow(
                         label: L10n.tr("menubar.util_ipc"),
-                        value: String(format: "%.1f%% · %.2f", s.utilPct, s.ipc),
+                        value: String(format: "%.1f%% · %.2f", sample.utilPct, sample.ipc),
                         color: palette.utilColor,
                         bold: false
                     )
@@ -224,35 +231,6 @@ private struct MenuBarPopoverViewMacOS12: View {
             }
 
             Divider()
-
-            HStack {
-                Text(L10n.tr("toolbar.theme.label"))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Menu {
-                    ForEach(AppTheme.allCases) { theme in
-                        Button {
-                            themeManager.current = theme
-                        } label: {
-                            if theme == themeManager.current {
-                                Label(theme.localizedName, systemImage: "checkmark")
-                            } else {
-                                Text(theme.localizedName)
-                            }
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "paintpalette.fill")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(palette.primaryAccent)
-                        Text(themeManager.current.localizedName)
-                            .font(.system(size: 11, weight: .medium))
-                    }
-                }
-                .menuStyle(.borderedButton)
-            }
 
             if case .updateAvailable(let info) = updateChecker.state {
                 MenuBarUpdateBanner(info: info, palette: palette) {

@@ -51,16 +51,24 @@ struct PCMPowerGadgetApp: App {
                 .font(.system(size: 11, weight: .medium, design: .monospaced))
         }
         .menuBarExtraStyle(.window)
+
+        Settings {
+            AppSettingsForm(
+                store: coordinator.store,
+                client: coordinator.client,
+                themeManager: coordinator.themeManager
+            )
+        }
     }
 
     private var menuBarLabel: String {
-        guard let s = coordinator.store.latest else {
+        guard let sample = coordinator.store.latest else {
             return "⚡ PCM"
         }
-        let w = s.pkgW >= 0 ? String(format: "%.1fW", s.pkgW) : "--W"
-        let g = String(format: "%.2fGHz", s.freqAllGhz)
-        let t = s.pkgTempC > 0 ? String(format: "%.0f°C", s.pkgTempC) : "--°C"
-        return "⚡ \(w) · \(g) · \(t)"
+        let watts = sample.pkgW >= 0 ? String(format: "%.1fW", sample.pkgW) : "--W"
+        let gigahertz = String(format: "%.2fGHz", sample.freqAllGhz)
+        let temp = sample.pkgTempC > 0 ? String(format: "%.0f°C", sample.pkgTempC) : "--°C"
+        return "⚡ \(watts) · \(gigahertz) · \(temp)"
     }
 }
 
@@ -86,6 +94,13 @@ private struct MenuBarPopoverView: View {
                         .font(.system(size: 13, weight: .semibold))
                 }
                 Spacer()
+                Button {
+                    AppSettingsOpener.open(store: store, client: client, themeManager: themeManager)
+                } label: {
+                    Image(systemName: "gearshape")
+                }
+                .buttonStyle(.borderless)
+                .help(L10n.tr("settings.title"))
                 Text(store.connectionState.label)
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(store.connectionState.isLive ? palette.utilColor : .secondary)
@@ -99,40 +114,40 @@ private struct MenuBarPopoverView: View {
 
             Divider()
 
-            if let s = store.latest {
+            if let sample = store.latest {
                 Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
                     GridRow {
                         Text(L10n.tr("menubar.package_power")).foregroundStyle(.secondary)
-                        Text(s.pkgW >= 0 ? String(format: "%.2f W", s.pkgW) : "--")
+                        Text(sample.pkgW >= 0 ? String(format: "%.2f W", sample.pkgW) : "--")
                             .font(.system(size: 12, weight: .semibold, design: .monospaced))
                             .monospacedDigit()
                             .foregroundStyle(palette.powerColor)
                     }
                     GridRow {
                         Text(L10n.tr("menubar.all_core_freq")).foregroundStyle(.secondary)
-                        Text(String(format: "%.2f GHz", s.freqAllGhz))
+                        Text(String(format: "%.2f GHz", sample.freqAllGhz))
                             .font(.system(size: 12, weight: .semibold, design: .monospaced))
                             .monospacedDigit()
                             .foregroundStyle(palette.freqColor)
                     }
-                    if s.freqPAvgGhz >= 0 && s.freqEAvgGhz >= 0 {
+                    if sample.freqPAvgGhz >= 0 && sample.freqEAvgGhz >= 0 {
                         GridRow {
                             Text(L10n.tr("menubar.pe_avg")).foregroundStyle(.secondary)
-                            Text(String(format: "%.2f / %.2f GHz", s.freqPAvgGhz, s.freqEAvgGhz))
+                            Text(String(format: "%.2f / %.2f GHz", sample.freqPAvgGhz, sample.freqEAvgGhz))
                                 .font(.system(size: 12, design: .monospaced))
                                 .monospacedDigit()
                         }
                     }
                     GridRow {
                         Text(L10n.tr("menubar.package_temp")).foregroundStyle(.secondary)
-                        Text(s.pkgTempC > 0 ? String(format: "%.0f °C", s.pkgTempC) : "--")
+                        Text(sample.pkgTempC > 0 ? String(format: "%.0f °C", sample.pkgTempC) : "--")
                             .font(.system(size: 12, weight: .semibold, design: .monospaced))
                             .monospacedDigit()
                             .foregroundStyle(palette.tempColor)
                     }
                     GridRow {
                         Text(L10n.tr("menubar.util_ipc")).foregroundStyle(.secondary)
-                        Text(String(format: "%.1f%% · %.2f", s.utilPct, s.ipc))
+                        Text(String(format: "%.1f%% · %.2f", sample.utilPct, sample.ipc))
                             .font(.system(size: 12, design: .monospaced))
                             .monospacedDigit()
                             .foregroundStyle(palette.utilColor)
@@ -146,35 +161,6 @@ private struct MenuBarPopoverView: View {
             }
 
             Divider()
-
-            HStack {
-                Text(L10n.tr("toolbar.theme.label"))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Menu {
-                    ForEach(AppTheme.allCases) { theme in
-                        Button {
-                            themeManager.current = theme
-                        } label: {
-                            if theme == themeManager.current {
-                                Label(theme.localizedName, systemImage: "checkmark")
-                            } else {
-                                Text(theme.localizedName)
-                            }
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "paintpalette.fill")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(palette.primaryAccent)
-                        Text(themeManager.current.localizedName)
-                            .font(.system(size: 11, weight: .medium))
-                    }
-                }
-                .menuStyle(.borderedButton)
-            }
 
             if case .updateAvailable(let info) = updateChecker.state {
                 MenuBarUpdateBanner(info: info, palette: palette) {

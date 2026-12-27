@@ -96,7 +96,7 @@ CLI_LDFLAGS := -arch x86_64 -isysroot $(SDKROOT) -mmacosx-version-min=$(MIN_MACO
 # ---------------------------------------------------------------------------
 # 4. Native macOS GUI App: PCM Power Gadget.app (macOS 14+ & macOS 12+)
 # ---------------------------------------------------------------------------
-APP_VERSION := 2.3.1
+APP_VERSION := 2.4.0
 APP_BUNDLE := $(BUILD_DIR)/PCM Power Gadget.app
 APP_BUNDLE_MACOS12 := $(BUILD_DIR)/macos12/PCM Power Gadget.app
 APP_STAMP := $(OBJ_DIR)/app.built
@@ -112,7 +112,8 @@ APP_SHARED_SRCS := \
 	$(APP_DIR)/Sources/UpdateChecker.swift \
 	$(APP_DIR)/Sources/HardwareInspector.swift \
 	$(APP_DIR)/Sources/AnalysisViews.swift \
-	$(APP_DIR)/Sources/DashboardView.swift
+	$(APP_DIR)/Sources/DashboardView.swift \
+	$(APP_DIR)/Sources/DashboardChrome.swift
 APP_SRCS := \
 	$(APP_SHARED_SRCS) \
 	$(APP_DIR)/Sources/ChartsView.swift \

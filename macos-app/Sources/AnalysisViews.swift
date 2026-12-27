@@ -255,11 +255,7 @@ private struct CustomPMUProfilerCard: View {
                         Button {
                             guard store.selectedPmuPreset != preset else { return }
                             store.selectedPmuPreset = preset
-                            if store.isDemoMode {
-                                store.startDemoMode(preset: preset)
-                            } else if store.connectionState.isLive {
-                                client.startDriverAndHelper(intervalMs: store.samplingIntervalMs, pmuPreset: preset.rawValue)
-                            }
+                            client.applyCollectionPreference(intervalMs: store.samplingIntervalMs, preset: preset)
                         } label: {
                             Text(preset.localizedName)
                                 .font(.system(size: 11, weight: selected ? .semibold : .medium))

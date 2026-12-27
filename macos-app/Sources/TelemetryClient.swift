@@ -4,7 +4,20 @@ import IOKit
 
 final class TelemetryClient: @unchecked Sendable {
     static let defaultSocketPath = "/tmp/pcm-power-gadget.sock"
+    static let autoStartDefaultsKey = "pcm.autoStartCollection"
     private static let driverClassName = "com_intel_driver_PcmMsr"
+
+    static func shouldAutoStartCollection(enabled: Bool, helperRunning: Bool, isLive: Bool, inFlight: Bool) -> Bool {
+        enabled && !helperRunning && !isLive && !inFlight
+    }
+
+    private static let autoStartSelfCheck: Void = {
+        assert(shouldAutoStartCollection(enabled: true, helperRunning: false, isLive: false, inFlight: false))
+        assert(!shouldAutoStartCollection(enabled: false, helperRunning: false, isLive: false, inFlight: false))
+        assert(!shouldAutoStartCollection(enabled: true, helperRunning: true, isLive: false, inFlight: false))
+        assert(!shouldAutoStartCollection(enabled: true, helperRunning: false, isLive: true, inFlight: false))
+        assert(!shouldAutoStartCollection(enabled: true, helperRunning: false, isLive: false, inFlight: true))
+    }()
 
     private let store: TelemetryStore
     private let queue = DispatchQueue(label: "com.pcm.powergadget.socket", qos: .utility)
@@ -88,6 +101,7 @@ final class TelemetryClient: @unchecked Sendable {
                     self?.refreshEnvironmentStatus()
                 }
             }
+            self.installBootDaemonIfNeeded()
         }
 
         queue.async { [weak self] in
@@ -123,6 +137,7 @@ final class TelemetryClient: @unchecked Sendable {
         store.driverLoaded = loaded
         store.helperRunning = sockExists
     }
+
 
     func startDriverAndHelper(intervalMs: Int, pmuPreset: String = "default") {
         guard let scriptPath = Self.locateScript(named: "run-helper.sh") else {
@@ -213,9 +228,9 @@ final class TelemetryClient: @unchecked Sendable {
 
     private func isRunning() -> Bool {
         lock.lock()
-        let r = shouldRun
+        let running = shouldRun
         lock.unlock()
-        return r
+        return running
     }
 
     private func streamLoop() {
@@ -319,11 +334,11 @@ final class TelemetryClient: @unchecked Sendable {
         var readBuf = [UInt8](repeating: 0, count: 65536)
 
         while isRunning() {
-            let n = Darwin.read(fd, &readBuf, readBuf.count)
-            if n > 0 {
-                buffer.append(readBuf, count: n)
+            let byteCount = Darwin.read(fd, &readBuf, readBuf.count)
+            if byteCount > 0 {
+                buffer.append(readBuf, count: byteCount)
                 drainNDJSONLines(&buffer)
-            } else if n < 0 && errno == EINTR {
+            } else if byteCount < 0 && errno == EINTR {
                 continue
             } else {
                 break
@@ -382,6 +397,101 @@ final class TelemetryClient: @unchecked Sendable {
             }
         default:
             break
+        }
+    }
+}
+
+extension TelemetryClient {
+    static let bootDaemonPlistPath = "/Library/LaunchDaemons/com.pcm.powergadget.helper.plist"
+
+    @MainActor
+    func installBootDaemonIfNeeded() {
+        _ = Self.autoStartSelfCheck
+        guard UserDefaults.standard.bool(forKey: Self.autoStartDefaultsKey) else { return }
+        guard !FileManager.default.fileExists(atPath: Self.bootDaemonPlistPath) else { return }
+        installBootDaemon(intervalMs: store.samplingIntervalMs, pmuPreset: store.selectedPmuPreset.rawValue)
+    }
+
+    @MainActor
+    func applyCollectionPreference(intervalMs: Int, preset: PMUPreset) {
+        UserDefaults.standard.set(intervalMs, forKey: samplingIntervalDefaultsKey)
+        UserDefaults.standard.set(preset.rawValue, forKey: pmuPresetDefaultsKey)
+        if UserDefaults.standard.bool(forKey: Self.autoStartDefaultsKey) {
+            installBootDaemon(intervalMs: intervalMs, pmuPreset: preset.rawValue)
+        } else if store.isDemoMode {
+            store.startDemoMode(preset: preset)
+        } else if store.connectionState.isLive {
+            startDriverAndHelper(intervalMs: intervalMs, pmuPreset: preset.rawValue)
+        }
+    }
+
+    @MainActor
+    func installBootDaemon(intervalMs: Int, pmuPreset: String) {
+        runPrivileged(
+            args: "install-daemon \(intervalMs) 9738 \(Self.safePreset(pmuPreset))",
+            bootDaemonEnabled: true
+        )
+    }
+
+    @MainActor
+    func removeBootDaemon() {
+        runPrivileged(args: "uninstall-daemon", bootDaemonEnabled: false)
+    }
+
+    @MainActor
+    private func runPrivileged(args: String, bootDaemonEnabled: Bool) {
+        guard !store.isAdminActionInFlight else { return }
+        guard let scriptPath = Self.locateScript(named: "run-helper.sh") else {
+            store.lastActionError = L10n.tr("error.script_not_found")
+            return
+        }
+        store.stopDemoMode()
+        store.isAdminActionInFlight = true
+        store.lastActionError = nil
+
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let escaped = scriptPath.replacingOccurrences(of: "'", with: "'\\''")
+            let shellCmd = "'\(escaped)' \(args)"
+            let appleCmd = shellCmd.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+            let osa = "do shell script \"\(appleCmd)\" with administrator privileges"
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+            proc.arguments = ["-e", osa]
+            let errPipe = Pipe()
+            proc.standardError = errPipe
+            proc.standardOutput = Pipe()
+            var actionErr: String?
+            var ok = false
+            do {
+                try proc.run()
+                proc.waitUntilExit()
+                ok = proc.terminationStatus == 0
+                if !ok {
+                    let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
+                    let errStr = String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? L10n.tr("error.auth_failed")
+                    if !errStr.localizedCaseInsensitiveContains("User canceled") {
+                        actionErr = errStr
+                    }
+                }
+            } catch {
+                actionErr = error.localizedDescription
+            }
+            Task { @MainActor in
+                guard let self else { return }
+                self.store.isAdminActionInFlight = false
+                self.store.lastActionError = actionErr
+                if ok {
+                    UserDefaults.standard.set(bootDaemonEnabled, forKey: Self.autoStartDefaultsKey)
+                }
+                self.refreshEnvironmentStatus()
+            }
+        }
+    }
+
+    private static func safePreset(_ pmuPreset: String) -> String {
+        switch pmuPreset {
+        case "branch", "cache_tlb", "memory_retired": return pmuPreset
+        default: return "default"
         }
     }
 }

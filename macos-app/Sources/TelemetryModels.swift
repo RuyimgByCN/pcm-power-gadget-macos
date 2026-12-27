@@ -797,6 +797,25 @@ struct MetricStats: Sendable {
     static let empty = MetricStats(current: 0, min: 0, avg: 0, max: 0)
 }
 
+let samplingIntervalDefaultsKey = "pcm.samplingIntervalMs"
+let pmuPresetDefaultsKey = "pcm.pmuPreset"
+
+func initialPmuPreset() -> PMUPreset {
+    PMUPreset(rawValue: UserDefaults.standard.string(forKey: pmuPresetDefaultsKey) ?? "") ?? .default
+}
+
+let historyCapacityDefaultsKey = "pcm.historyCapacity"
+
+func initialHistoryCapacity() -> Int {
+    let saved = UserDefaults.standard.integer(forKey: historyCapacityDefaultsKey)
+    return [60, 120, 300, 600].contains(saved) ? saved : 120
+}
+
+func initialSamplingIntervalMs() -> Int {
+    let saved = UserDefaults.standard.integer(forKey: samplingIntervalDefaultsKey)
+    return [250, 500, 1000, 2000].contains(saved) ? saved : 1000
+}
+
 enum ConnectionState: Equatable, Sendable {
     case disconnected
     case waitingForHelper
@@ -835,9 +854,9 @@ final class TelemetryStore: ObservableObject {
     @Published var lastSavedCSVPath: String?
     @Published var lastActionError: String?
     @Published var isAdminActionInFlight: Bool = false
-    @Published var samplingIntervalMs: Int = 1000
-    @Published var historyCapacity: Int = 120
-    @Published var selectedPmuPreset: PMUPreset = .default
+    @Published var samplingIntervalMs: Int = initialSamplingIntervalMs()
+    @Published var historyCapacity: Int = initialHistoryCapacity()
+    @Published var selectedPmuPreset: PMUPreset = initialPmuPreset()
 
     private var csvLines: [String] = []
     private var demoTimer: Timer?

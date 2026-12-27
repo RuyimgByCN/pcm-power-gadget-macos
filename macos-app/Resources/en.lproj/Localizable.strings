@@ -35,6 +35,21 @@
 "toolbar.base_ghz_fmt" = "Base %.2f GHz";
 "toolbar.theme.label" = "Theme";
 "toolbar.theme.help" = "Switch appearance theme";
+"settings.title" = "Settings";
+"settings.section.look" = "Appearance";
+"settings.history" = "Chart length";
+"settings.history.samples" = "%d samples";
+"settings.history.help" = "How many samples the charts keep. Multiply by the sampling interval for the approximate time span.";
+"settings.update_startup" = "Check for updates at launch";
+"settings.update_startup.help" = "Look for a new version when the app opens. You can still check from the menu when this is off.";
+"settings.section.collect" = "Collection";
+"settings.section.app" = "App";
+"settings.pmu" = "PMU preset";
+"settings.autostart" = "Start collection at boot";
+"settings.autostart.help" = "Hardware collection: authorize once to install a system service that starts collection at boot, with no administrator password after that. This does not open the app. The first driver load may still need approval in System Settings → Privacy & Security, then one restart. Changing the sampling interval asks for the password once more.";
+"settings.login" = "Open app at login";
+"settings.login.help" = "Opens this app when you log in. No administrator password, and it does not start hardware collection. Use “Start collection at boot” above for that. The saved path is this copy of the app; toggle again if you move it.";
+"settings.login.failed" = "Could not set the app to open at login.";
 
 /* Themes */
 "theme.system" = "System";
