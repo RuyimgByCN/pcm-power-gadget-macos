@@ -16,6 +16,10 @@
 /* 标签页 */
 "tab.overview" = "总览";
 "tab.per_core" = "逐核监控";
+"socket.total" = "合计";
+"socket.cpu_fmt" = "CPU %d";
+"socket.cores_fmt" = "CPU %d · %d 核";
+"socket.other_fmt" = "CPU %d  %.1fW · %.0f°C · %.2fGHz";
 "tab.analysis" = "性能剖析";
 "tab.hardware" = "硬件与服务";
 
@@ -162,6 +166,8 @@
 
 "metric.vcore" = "核心电压";
 "metric.uncore" = "Uncore";
+"metric.uncore_v" = "Uncore 电压";
+"metric.uncore_throttle" = "Uncore 降频";
 "metric.smi" = "SMI";
 "metric.l2_hit" = "L2 命中率";
 "metric.l3_hit" = "L3 命中率";

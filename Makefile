@@ -96,7 +96,7 @@ CLI_LDFLAGS := -arch x86_64 -isysroot $(SDKROOT) -mmacosx-version-min=$(MIN_MACO
 # ---------------------------------------------------------------------------
 # 4. Native macOS GUI App: PCM Power Gadget.app (macOS 14+ & macOS 12+)
 # ---------------------------------------------------------------------------
-APP_VERSION := 2.4.0
+APP_VERSION := 2.4.1
 APP_BUNDLE := $(BUILD_DIR)/PCM Power Gadget.app
 APP_BUNDLE_MACOS12 := $(BUILD_DIR)/macos12/PCM Power Gadget.app
 APP_STAMP := $(OBJ_DIR)/app.built

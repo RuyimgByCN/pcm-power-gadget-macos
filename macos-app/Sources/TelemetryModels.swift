@@ -255,9 +255,28 @@ struct HardwareInfo: Codable, Sendable, Equatable {
     }
 }
 
+struct SocketSample: Codable, Sendable, Equatable, Identifiable {
+    let id: Int
+    let pkgW: Double
+    let pkgTempC: Double
+    let freqGhz: Double
+    let memReadGbs: Double
+    let memWriteGbs: Double
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case pkgW = "pkg_w"
+        case pkgTempC = "pkg_temp_c"
+        case freqGhz = "freq_ghz"
+        case memReadGbs = "mem_read_gbs"
+        case memWriteGbs = "mem_write_gbs"
+    }
+}
+
 struct CoreSample: Codable, Sendable, Identifiable, Equatable {
     let id: Int
     let coreId: Int
+    let socketId: Int
     let type: String
     let freqGhz: Double
     let utilPct: Double
@@ -279,6 +298,7 @@ struct CoreSample: Codable, Sendable, Identifiable, Equatable {
     enum CodingKeys: String, CodingKey {
         case id
         case coreId = "core_id"
+        case socketId = "socket"
         case type
         case freqGhz = "freq_ghz"
         case utilPct = "util_pct"
@@ -301,6 +321,7 @@ struct CoreSample: Codable, Sendable, Identifiable, Equatable {
     init(
         id: Int,
         coreId: Int,
+        socketId: Int = 0,
         type: String,
         freqGhz: Double,
         utilPct: Double,
@@ -321,6 +342,7 @@ struct CoreSample: Codable, Sendable, Identifiable, Equatable {
     ) {
         self.id = id
         self.coreId = coreId
+        self.socketId = socketId
         self.type = type
         self.freqGhz = freqGhz
         self.utilPct = utilPct
@@ -344,6 +366,7 @@ struct CoreSample: Codable, Sendable, Identifiable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(Int.self, forKey: .id)
         coreId = try c.decodeIfPresent(Int.self, forKey: .coreId) ?? id
+        socketId = try c.decodeIfPresent(Int.self, forKey: .socketId) ?? 0
         type = try c.decodeIfPresent(String.self, forKey: .type) ?? "C"
         freqGhz = try c.decodeIfPresent(Double.self, forKey: .freqGhz) ?? 0
         utilPct = try c.decodeIfPresent(Double.self, forKey: .utilPct) ?? 0
@@ -372,14 +395,14 @@ struct TelemetrySample: Codable, Sendable, Identifiable, Equatable {
     let elapsedS: Double
     let dtS: Double
 
-    let pkgW: Double
+    var pkgW: Double
     let iaW: Double
     let gtW: Double
     let dramW: Double
     let psysW: Double
     let cumPkgJ: Double
 
-    let freqAllGhz: Double
+    var freqAllGhz: Double
     let freqEffGhz: Double
     let freqPAvgGhz: Double
     let freqPMaxGhz: Double
@@ -387,6 +410,8 @@ struct TelemetrySample: Codable, Sendable, Identifiable, Equatable {
     let freqEMaxGhz: Double
     let freqMaxGhz: Double
     let uncoreGhz: Double
+    let uncoreV: Double
+    let uncoreThrottleMs: Double
 
     let vcoreV: Double
     let perfRatio: Double
@@ -396,7 +421,7 @@ struct TelemetrySample: Codable, Sendable, Identifiable, Equatable {
     let hwpReqDesired: Int
     let hwpEpp: Int
 
-    let pkgTempC: Double
+    var pkgTempC: Double
     let maxCoreTempC: Double
     let pkgThermalHeadroomC: Int
 
@@ -439,8 +464,8 @@ struct TelemetrySample: Codable, Sendable, Identifiable, Equatable {
     let smiCount: UInt64
     let cumSmiCount: UInt64
 
-    let memReadGbs: Double
-    let memWriteGbs: Double
+    var memReadGbs: Double
+    var memWriteGbs: Double
     let memIaGbs: Double
     let memGtGbs: Double
     let memIoGbs: Double
@@ -458,6 +483,7 @@ struct TelemetrySample: Codable, Sendable, Identifiable, Equatable {
     let throttleRawHex: String
 
     let cores: [CoreSample]
+    let sockets: [SocketSample]
 
     enum CodingKeys: String, CodingKey {
         case type
@@ -478,6 +504,8 @@ struct TelemetrySample: Codable, Sendable, Identifiable, Equatable {
         case freqEMaxGhz = "freq_e_max_ghz"
         case freqMaxGhz = "freq_max_ghz"
         case uncoreGhz = "uncore_ghz"
+        case uncoreV = "uncore_v"
+        case uncoreThrottleMs = "uncore_throttle_ms"
         case vcoreV = "vcore_v"
         case perfRatio = "perf_ratio"
         case hwpReqMin = "hwp_req_min"
@@ -538,6 +566,7 @@ struct TelemetrySample: Codable, Sendable, Identifiable, Equatable {
         case throttleLogVrThermal = "throttle_log_vr_thermal"
         case throttleRawHex = "throttle_raw_hex"
         case cores
+        case sockets
     }
 
     init(
@@ -559,6 +588,8 @@ struct TelemetrySample: Codable, Sendable, Identifiable, Equatable {
         freqEMaxGhz: Double,
         freqMaxGhz: Double,
         uncoreGhz: Double = -1,
+        uncoreV: Double = -1,
+        uncoreThrottleMs: Double = -1,
         vcoreV: Double = -1,
         perfRatio: Double = -1,
         hwpReqMin: Int = -1,
@@ -618,7 +649,8 @@ struct TelemetrySample: Codable, Sendable, Identifiable, Equatable {
         throttleLogCurrent: Bool = false,
         throttleLogVrThermal: Bool = false,
         throttleRawHex: String = "0x00000000",
-        cores: [CoreSample]
+        cores: [CoreSample],
+        sockets: [SocketSample] = []
     ) {
         self.type = type
         self.tsMs = tsMs
@@ -638,6 +670,8 @@ struct TelemetrySample: Codable, Sendable, Identifiable, Equatable {
         self.freqEMaxGhz = freqEMaxGhz
         self.freqMaxGhz = freqMaxGhz
         self.uncoreGhz = uncoreGhz
+        self.uncoreV = uncoreV
+        self.uncoreThrottleMs = uncoreThrottleMs
         self.vcoreV = vcoreV
         self.perfRatio = perfRatio
         self.hwpReqMin = hwpReqMin
@@ -698,6 +732,7 @@ struct TelemetrySample: Codable, Sendable, Identifiable, Equatable {
         self.throttleLogVrThermal = throttleLogVrThermal
         self.throttleRawHex = throttleRawHex
         self.cores = cores
+        self.sockets = sockets
     }
 
     init(from decoder: Decoder) throws {
@@ -720,6 +755,8 @@ struct TelemetrySample: Codable, Sendable, Identifiable, Equatable {
         freqEMaxGhz = try c.decodeIfPresent(Double.self, forKey: .freqEMaxGhz) ?? -1
         freqMaxGhz = try c.decodeIfPresent(Double.self, forKey: .freqMaxGhz) ?? 0
         uncoreGhz = try c.decodeIfPresent(Double.self, forKey: .uncoreGhz) ?? -1
+        uncoreV = try c.decodeIfPresent(Double.self, forKey: .uncoreV) ?? -1
+        uncoreThrottleMs = try c.decodeIfPresent(Double.self, forKey: .uncoreThrottleMs) ?? -1
         vcoreV = try c.decodeIfPresent(Double.self, forKey: .vcoreV) ?? -1
         perfRatio = try c.decodeIfPresent(Double.self, forKey: .perfRatio) ?? -1
         hwpReqMin = try c.decodeIfPresent(Int.self, forKey: .hwpReqMin) ?? -1
@@ -768,6 +805,7 @@ struct TelemetrySample: Codable, Sendable, Identifiable, Equatable {
         memIaGbs = try c.decodeIfPresent(Double.self, forKey: .memIaGbs) ?? -1
         memGtGbs = try c.decodeIfPresent(Double.self, forKey: .memGtGbs) ?? -1
         memIoGbs = try c.decodeIfPresent(Double.self, forKey: .memIoGbs) ?? -1
+        sockets = try c.decodeIfPresent([SocketSample].self, forKey: .sockets) ?? []
         throttleThermal = try c.decodeIfPresent(Bool.self, forKey: .throttleThermal) ?? false
         throttleProchot = try c.decodeIfPresent(Bool.self, forKey: .throttleProchot) ?? false
         throttlePower = try c.decodeIfPresent(Bool.self, forKey: .throttlePower) ?? false
@@ -780,6 +818,39 @@ struct TelemetrySample: Codable, Sendable, Identifiable, Equatable {
         throttleLogVrThermal = try c.decodeIfPresent(Bool.self, forKey: .throttleLogVrThermal) ?? false
         throttleRawHex = try c.decodeIfPresent(String.self, forKey: .throttleRawHex) ?? "0x00000000"
         cores = try c.decodeIfPresent([CoreSample].self, forKey: .cores) ?? []
+    }
+}
+
+extension TelemetrySample {
+    func focused(_ choice: Int) -> TelemetrySample {
+        guard sockets.count > 1 else { return self }
+        var copy = self
+        if choice < 0 {
+            let powers = sockets.map(\.pkgW).filter { $0 >= 0 }
+            let temps = sockets.map(\.pkgTempC).filter { $0 > 0 }
+            let freqs = sockets.map(\.freqGhz).filter { $0 > 0 }
+            let reads = sockets.map(\.memReadGbs).filter { $0 >= 0 }
+            let writes = sockets.map(\.memWriteGbs).filter { $0 >= 0 }
+            if !powers.isEmpty { copy.pkgW = powers.reduce(0, +) }
+            if let temp = temps.max() { copy.pkgTempC = temp }
+            if let freq = freqs.max() { copy.freqAllGhz = freq }
+            if !reads.isEmpty { copy.memReadGbs = reads.reduce(0, +) }
+            if !writes.isEmpty { copy.memWriteGbs = writes.reduce(0, +) }
+            return copy
+        }
+        guard let sock = sockets.first(where: { $0.id == choice }) else { return self }
+        if sock.pkgW >= 0 { copy.pkgW = sock.pkgW }
+        if sock.pkgTempC > 0 { copy.pkgTempC = sock.pkgTempC }
+        if sock.freqGhz > 0 { copy.freqAllGhz = sock.freqGhz }
+        if sock.memReadGbs >= 0 { copy.memReadGbs = sock.memReadGbs }
+        if sock.memWriteGbs >= 0 { copy.memWriteGbs = sock.memWriteGbs }
+        return copy
+    }
+
+    var menuPackageWatts: Double {
+        guard sockets.count > 1 else { return pkgW }
+        let powers = sockets.map(\.pkgW).filter { $0 >= 0 }
+        return powers.isEmpty ? pkgW : powers.reduce(0, +)
     }
 }
 
@@ -918,7 +989,7 @@ final class TelemetryStore: ObservableObject {
 
     func startRecordingCSV() {
         csvLines = [
-            "TimestampMs,Elapsed(s),PackagePower(W),IAPower(W),GTPower(W),DRAMPower(W),PSYS(W),AllCoreFreq(GHz),PCoreAvg(GHz),ECoreAvg(GHz),MaxFreq(GHz),PackageTemp(C),MaxCoreTemp(C),Utilization(%),IPC,GIPS,MemRead(GB/s),MemWrite(GB/s),Vcore(V),EPP,L2Hit(%),L3Hit(%),UncoreFreq(GHz),TMARetiring(%),TMAFrontend(%),TMABackend(%),TMABadSpec(%),SMI"
+            "TimestampMs,Elapsed(s),PackagePower(W),IAPower(W),GTPower(W),DRAMPower(W),PSYS(W),AllCoreFreq(GHz),PCoreAvg(GHz),ECoreAvg(GHz),MaxFreq(GHz),PackageTemp(C),MaxCoreTemp(C),Utilization(%),IPC,GIPS,MemRead(GB/s),MemWrite(GB/s),Vcore(V),EPP,L2Hit(%),L3Hit(%),UncoreFreq(GHz),TMARetiring(%),TMAFrontend(%),TMABackend(%),TMABadSpec(%),SMI,UncoreVolt(V),UncoreThrottle(ms)"
         ]
         recordedRowsCount = 0
         isRecordingCSV = true
@@ -951,7 +1022,7 @@ final class TelemetryStore: ObservableObject {
 
     private static func formatCSVRow(_ s: TelemetrySample) -> String {
         String(
-            format: "%lld,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.2f,%.2f,%.2f,%.3f,%.3f,%.3f,%.3f,%.3f,%d,%.2f,%.2f,%.3f,%.2f,%.2f,%.2f,%.2f,%llu",
+            format: "%lld,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.2f,%.2f,%.2f,%.3f,%.3f,%.3f,%.3f,%.3f,%d,%.2f,%.2f,%.3f,%.2f,%.2f,%.2f,%.2f,%llu,%.3f,%.0f",
             s.tsMs, s.elapsedS,
             s.pkgW, s.iaW, s.gtW, s.dramW, s.psysW,
             s.freqAllGhz, s.freqPAvgGhz, s.freqEAvgGhz, s.freqMaxGhz,
@@ -959,7 +1030,7 @@ final class TelemetryStore: ObservableObject {
             s.memReadGbs, s.memWriteGbs,
             s.vcoreV, s.hwpEpp, s.l2HitPct, s.l3HitPct, s.uncoreGhz,
             s.tmaRetiringPct, s.tmaFrontendPct, s.tmaBackendPct, s.tmaBadSpecPct,
-            s.smiCount
+            s.smiCount, s.uncoreV, s.uncoreThrottleMs
         )
     }
 
@@ -1153,6 +1224,8 @@ final class TelemetryStore: ObservableObject {
             freqEMaxGhz: eMax,
             freqMaxGhz: max(pMax, eMax),
             uncoreGhz: uncoreGhz,
+            uncoreV: 0.85 + burst * 0.12,
+            uncoreThrottleMs: burst > 0.85 ? (burst - 0.85) * 40.0 : 0,
             vcoreV: vcoreV,
             perfRatio: pAvg * 10.0,
             hwpReqMin: 4,

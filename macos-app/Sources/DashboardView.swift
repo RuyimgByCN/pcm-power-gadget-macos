@@ -38,6 +38,7 @@ struct DashboardView: View {
     @State var selectedTab: DashboardTab = .overview
     @State var copiedCommand = false
     @State private var selectedCoreItem: SelectedCoreItem?
+    @State private var socketChoice: Int = 0
 
     init(store: TelemetryStore, client: TelemetryClient, themeManager: ThemeManager) {
         self.store = store
@@ -83,6 +84,10 @@ struct DashboardView: View {
                             ThrottleStatusStrip(sample: store.latest, hardware: store.hardwareInfo, palette: palette)
                         }
 
+                        if socketCount > 1 {
+                            socketBar
+                        }
+
                         kpiRow
 
                         switch selectedTab {
@@ -118,12 +123,13 @@ struct DashboardView: View {
 
 
     private var kpiRow: some View {
-        let pkgStats = store.stats(for: \.pkgW)
-        let freqStats = store.stats(for: \.freqAllGhz)
-        let tempStats = store.stats(for: \.pkgTempC)
-        let utilStats = store.stats(for: \.utilPct)
-        let latest = store.latest
-        let recent = Array(store.samples.suffix(32))
+        let shown = shownSamples
+        let latest = shown.last
+        let pkgStats = Self.stats(shown, \.pkgW)
+        let freqStats = Self.stats(shown, \.freqAllGhz)
+        let tempStats = Self.stats(shown, \.pkgTempC)
+        let utilStats = Self.stats(shown, \.utilPct)
+        let recent = Array(shown.suffix(32))
 
         let pkgSeries = recent.map(\.pkgW).filter { $0 >= 0 && $0.isFinite }
         let freqSeries = recent.map(\.freqAllGhz).filter { $0 >= 0 && $0.isFinite }
@@ -216,20 +222,64 @@ struct DashboardView: View {
     private var overviewChartsGrid: some View {
         VStack(spacing: 12) {
             HStack(spacing: 12) {
-                PowerChartCard(samples: store.samples, hardware: store.hardwareInfo, palette: palette)
-                FrequencyChartCard(samples: store.samples, hardware: store.hardwareInfo, palette: palette)
+                PowerChartCard(samples: shownSamples, hardware: store.hardwareInfo, palette: palette)
+                FrequencyChartCard(samples: shownSamples, hardware: store.hardwareInfo, palette: palette)
             }
             HStack(spacing: 12) {
-                TemperatureChartCard(samples: store.samples, hardware: store.hardwareInfo, palette: palette)
+                TemperatureChartCard(samples: shownSamples, hardware: store.hardwareInfo, palette: palette)
                 UtilizationIPCChartCard(samples: store.samples, palette: palette)
             }
         }
     }
 
+    private var socketCount: Int { store.latest?.sockets.count ?? 0 }
+
+    private var shownSamples: [TelemetrySample] {
+        guard socketCount > 1 else { return store.samples }
+        return store.samples.map { $0.focused(socketChoice) }
+    }
+
+    private var socketBar: some View {
+        let sockets = store.latest?.sockets ?? []
+        return HStack(spacing: 8) {
+            socketButton(title: L10n.tr("socket.total"), choice: -1)
+            ForEach(sockets) { sock in
+                socketButton(title: L10n.fmt("socket.cpu_fmt", sock.id), choice: sock.id)
+            }
+            Spacer(minLength: 8)
+            ForEach(sockets.filter { socketChoice >= 0 && $0.id != socketChoice }) { sock in
+                Text(L10n.fmt("socket.other_fmt", sock.id, max(0, sock.pkgW), max(0, sock.pkgTempC), max(0, sock.freqGhz)))
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func socketButton(title: String, choice: Int) -> some View {
+        let on = socketChoice == choice
+        return Button {
+            socketChoice = choice
+        } label: {
+            Text(title)
+                .font(.system(size: 12, weight: on ? .semibold : .medium))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(on ? palette.primaryAccent.opacity(0.2) : palette.chipBackground, in: Capsule())
+                .foregroundStyle(on ? palette.primaryAccent : .secondary)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private static func stats(_ samples: [TelemetrySample], _ keyPath: KeyPath<TelemetrySample, Double>) -> MetricStats {
+        let valid = samples.map { $0[keyPath: keyPath] }.filter { $0 >= 0 && $0.isFinite }
+        guard let last = valid.last else { return .empty }
+        return MetricStats(current: last, min: valid.min() ?? last, avg: valid.reduce(0, +) / Double(valid.count), max: valid.max() ?? last)
+    }
+
     private var perCoreMonitorView: some View {
         let cores = store.latest?.cores ?? []
-        let pCores = cores.filter { $0.type == "P" || $0.type == "C" }
-        let eCores = cores.filter { $0.type == "E" }
+        let socketIds = Array(Set(cores.map(\.socketId))).sorted()
+        let grouped = socketIds.count > 1
 
         return VStack(alignment: .leading, spacing: 14) {
             if cores.isEmpty {
@@ -256,29 +306,47 @@ struct DashboardView: View {
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
 
-                if !pCores.isEmpty {
-                    CoreGroupSection(
-                        title: eCores.isEmpty ? L10n.tr("percore.group.logical") : L10n.tr("percore.group.p_cores"),
-                        accent: palette.pCoreColor,
-                        cores: pCores,
-                        tjMax: Double(store.hardwareInfo?.tjMaxC ?? 100),
-                        palette: palette,
-                        onSelectCore: { cid in
-                            selectedCoreItem = SelectedCoreItem(id: cid)
-                        }
-                    )
-                }
-                if !eCores.isEmpty {
-                    CoreGroupSection(
-                        title: L10n.tr("percore.group.e_cores"),
-                        accent: palette.eCoreColor,
-                        cores: eCores,
-                        tjMax: Double(store.hardwareInfo?.tjMaxC ?? 100),
-                        palette: palette,
-                        onSelectCore: { cid in
-                            selectedCoreItem = SelectedCoreItem(id: cid)
-                        }
-                    )
+                if grouped {
+                    ForEach(socketIds, id: \.self) { sid in
+                        let group = cores.filter { $0.socketId == sid }
+                        CoreGroupSection(
+                            title: L10n.fmt("socket.cores_fmt", sid, group.count),
+                            accent: palette.pCoreColor,
+                            cores: group,
+                            tjMax: Double(store.hardwareInfo?.tjMaxC ?? 100),
+                            palette: palette,
+                            onSelectCore: { cid in
+                                selectedCoreItem = SelectedCoreItem(id: cid)
+                            }
+                        )
+                    }
+                } else {
+                    let pCores = cores.filter { $0.type == "P" || $0.type == "C" }
+                    let eCores = cores.filter { $0.type == "E" }
+                    if !pCores.isEmpty {
+                        CoreGroupSection(
+                            title: eCores.isEmpty ? L10n.tr("percore.group.logical") : L10n.tr("percore.group.p_cores"),
+                            accent: palette.pCoreColor,
+                            cores: pCores,
+                            tjMax: Double(store.hardwareInfo?.tjMaxC ?? 100),
+                            palette: palette,
+                            onSelectCore: { cid in
+                                selectedCoreItem = SelectedCoreItem(id: cid)
+                            }
+                        )
+                    }
+                    if !eCores.isEmpty {
+                        CoreGroupSection(
+                            title: L10n.tr("percore.group.e_cores"),
+                            accent: palette.eCoreColor,
+                            cores: eCores,
+                            tjMax: Double(store.hardwareInfo?.tjMaxC ?? 100),
+                            palette: palette,
+                            onSelectCore: { cid in
+                                selectedCoreItem = SelectedCoreItem(id: cid)
+                            }
+                        )
+                    }
                 }
             }
         }

@@ -76,7 +76,7 @@ final class UpdateChecker: ObservableObject {
     var currentVersion: String {
         let v = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        return (v?.isEmpty == false) ? v! : "2.4.0"
+        return (v?.isEmpty == false) ? v! : "2.4.1"
     }
 
     var isMacOS12Build: Bool {

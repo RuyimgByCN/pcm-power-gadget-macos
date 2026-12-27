@@ -87,7 +87,7 @@ final class LegacyAppDelegate: NSObject, NSApplicationDelegate {
         guard let sample = sample else {
             return "⚡ PCM"
         }
-        let watts = sample.pkgW >= 0 ? String(format: "%.1fW", sample.pkgW) : "--W"
+        let watts = sample.menuPackageWatts >= 0 ? String(format: "%.1fW", sample.menuPackageWatts) : "--W"
         let gigahertz = String(format: "%.2fGHz", sample.freqAllGhz)
         let temp = sample.pkgTempC > 0 ? String(format: "%.0f°C", sample.pkgTempC) : "--°C"
         return "⚡ \(watts) · \(gigahertz) · \(temp)"

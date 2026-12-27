@@ -67,6 +67,20 @@ struct ThrottleStatusStrip: View {
                         color: palette.freqColor
                     )
                 }
+                if s.uncoreV > 0 {
+                    quickMetricChip(
+                        title: L10n.tr("metric.uncore_v"),
+                        value: String(format: "%.3fV", s.uncoreV),
+                        color: palette.powerColor
+                    )
+                }
+                if s.uncoreThrottleMs >= 0 {
+                    quickMetricChip(
+                        title: L10n.tr("metric.uncore_throttle"),
+                        value: String(format: "%.0f ms", s.uncoreThrottleMs),
+                        color: s.uncoreThrottleMs > 0 ? palette.tempColor : .secondary
+                    )
+                }
                 if s.l3HitPct >= 0 {
                     quickMetricChip(
                         title: L10n.tr("metric.l3_hit"),

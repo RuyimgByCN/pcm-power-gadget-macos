@@ -226,9 +226,19 @@ struct HardwareInfo {
     int http_port = 0;
 };
 
+struct SocketSnap {
+    int id = 0;
+    double pkg_w = -1.0;
+    double pkg_temp_c = -1.0;
+    double freq_ghz = -1.0;
+    double mem_read_gbs = -1.0;
+    double mem_write_gbs = -1.0;
+};
+
 struct CoreSample {
     int id = 0;
     int core_id = 0;
+    int socket = 0;
     std::string type = "C";
     double freq_ghz = 0.0;
     double util_pct = 0.0;
@@ -268,6 +278,8 @@ struct TelemetrySample {
     double freq_e_max_ghz = -1.0;
     double freq_max_ghz = 0.0;
     double uncore_ghz = -1.0;
+    double uncore_v = -1.0;
+    double uncore_throttle_ms = -1.0;
 
     double vcore_v = -1.0;
     double perf_ratio = -1.0;
@@ -339,6 +351,7 @@ struct TelemetrySample {
     std::string throttle_raw_hex = "0x00000000";
 
     std::vector<CoreSample> cores;
+    std::vector<SocketSnap> sockets;
 };
 
 std::string serializeHello(const HardwareInfo& hw)
@@ -418,6 +431,8 @@ std::string serializeSample(const TelemetrySample& s)
        << ",\"freq_e_max_ghz\":" << sanitizeDouble(s.freq_e_max_ghz, -1.0)
        << ",\"freq_max_ghz\":" << sanitizeDouble(s.freq_max_ghz)
        << ",\"uncore_ghz\":" << sanitizeDouble(s.uncore_ghz, -1.0)
+       << ",\"uncore_v\":" << sanitizeDouble(s.uncore_v, -1.0)
+       << ",\"uncore_throttle_ms\":" << sanitizeDouble(s.uncore_throttle_ms, -1.0)
        << ",\"vcore_v\":" << sanitizeDouble(s.vcore_v, -1.0)
        << ",\"perf_ratio\":" << sanitizeDouble(s.perf_ratio, -1.0)
        << ",\"hwp_req_min\":" << s.hwp_req_min
@@ -482,12 +497,26 @@ std::string serializeSample(const TelemetrySample& s)
        << ",\"throttle_log_current\":" << (s.throttle_log_current ? "true" : "false")
        << ",\"throttle_log_vr_thermal\":" << (s.throttle_log_vr_thermal ? "true" : "false")
        << ",\"throttle_raw_hex\":\"" << jsonEscape(s.throttle_raw_hex) << "\""
+       << ",\"sockets\":[";
+    for (size_t i = 0; i < s.sockets.size(); ++i) {
+        const auto& sk = s.sockets[i];
+        if (i > 0) ss << ",";
+        ss << "{\"id\":" << sk.id
+           << ",\"pkg_w\":" << sanitizeDouble(sk.pkg_w, -1.0)
+           << ",\"pkg_temp_c\":" << sanitizeDouble(sk.pkg_temp_c, -1.0)
+           << ",\"freq_ghz\":" << sanitizeDouble(sk.freq_ghz, -1.0)
+           << ",\"mem_read_gbs\":" << sanitizeDouble(sk.mem_read_gbs, -1.0)
+           << ",\"mem_write_gbs\":" << sanitizeDouble(sk.mem_write_gbs, -1.0)
+           << "}";
+    }
+    ss << "]"
        << ",\"cores\":[";
 
     for (size_t i = 0; i < s.cores.size(); ++i) {
         const auto& c = s.cores[i];
         if (i > 0) ss << ",";
         ss << "{\"id\":" << c.id
+           << ",\"socket\":" << c.socket
            << ",\"core_id\":" << c.core_id
            << ",\"type\":\"" << jsonEscape(c.type) << "\""
            << ",\"freq_ghz\":" << sanitizeDouble(c.freq_ghz)
@@ -542,6 +571,8 @@ std::string buildPrometheusMetrics(const TelemetrySample& s)
     emitGauge("pcm_freq_e_avg_ghz", "E-Core average frequency in GHz", s.freq_e_avg_ghz);
     emitGauge("pcm_freq_max_ghz", "Peak logical core frequency in GHz", s.freq_max_ghz);
     emitGauge("pcm_uncore_freq_ghz", "Uncore / Ring frequency in GHz", s.uncore_ghz);
+    emitGauge("pcm_uncore_volts", "Uncore fabric voltage from UFS_STATUS", s.uncore_v);
+    emitGauge("pcm_uncore_throttle_ms", "Milliseconds the uncore frequency was throttled in this sample", s.uncore_throttle_ms);
     emitGauge("pcm_package_temp_celsius", "Package temperature in Celsius", s.pkg_temp_c);
     emitGauge("pcm_max_core_temp_celsius", "Hottest core temperature in Celsius", s.max_core_temp_c);
     emitGauge("pcm_utilization_percent", "CPU utilization / C0 residency percent", s.util_pct);
@@ -1548,6 +1579,26 @@ int main(int argc, char* argv[])
             if (m->isPackageCStateResidencySupported(8))  s.pc8_pct  = clampDouble(getPackageCStateResidency(8, beforeSock[0], afterSock[0]) * 100.0, 0.0, 100.0);
             if (m->isPackageCStateResidencySupported(10)) s.pc10_pct = clampDouble(getPackageCStateResidency(10, beforeSock[0], afterSock[0]) * 100.0, 0.0, 100.0);
 
+            const int socketCount = static_cast<int>(std::min(beforeSock.size(), afterSock.size()));
+            s.sockets.resize(static_cast<size_t>(socketCount));
+            for (int sk = 0; sk < socketCount; ++sk) {
+                s.sockets[static_cast<size_t>(sk)].id = sk;
+                if (hw.has_pkg_power) {
+                    double joules = getConsumedJoules(beforeSock[static_cast<size_t>(sk)], afterSock[static_cast<size_t>(sk)]);
+                    if (joules >= 0.0) s.sockets[static_cast<size_t>(sk)].pkg_w = joules / dt_s;
+                }
+                int32 headroom = afterSock[static_cast<size_t>(sk)].getThermalHeadroom();
+                if (headroom != PCM_INVALID_THERMAL_HEADROOM && headroom >= -50 && headroom <= 150) {
+                    s.sockets[static_cast<size_t>(sk)].pkg_temp_c = static_cast<double>(tj_max_c - headroom);
+                }
+                if (hw.has_mem_bw) {
+                    s.sockets[static_cast<size_t>(sk)].mem_read_gbs =
+                        static_cast<double>(getBytesReadFromMC(beforeSock[static_cast<size_t>(sk)], afterSock[static_cast<size_t>(sk)])) / (dt_s * 1e9);
+                    s.sockets[static_cast<size_t>(sk)].mem_write_gbs =
+                        static_cast<double>(getBytesWrittenToMC(beforeSock[static_cast<size_t>(sk)], afterSock[static_cast<size_t>(sk)])) / (dt_s * 1e9);
+                }
+            }
+
             if (m->uncoreFrequencyMetricAvailable()) {
                 double uf = getAverageUncoreFrequency(beforeSock[0], afterSock[0]) / 1e9;
                 if (std::isfinite(uf) && uf > 0.0 && uf < 10.0) {
@@ -1561,6 +1612,15 @@ int main(int argc, char* argv[])
                         s.uncore_ghz = uf;
                     }
                 }
+            }
+
+            auto uvolts = getUncoreVoltage(afterSock[0]);
+            if (!uvolts.empty() && std::isfinite(uvolts[0]) && uvolts[0] > 0.0 && uvolts[0] < 3.0) {
+                s.uncore_v = uvolts[0];
+            }
+            auto uthrottle = getUncoreThrottleCount(beforeSock[0], afterSock[0]);
+            if (!uthrottle.empty()) {
+                s.uncore_throttle_ms = static_cast<double>(uthrottle[0]);
             }
         }
 
@@ -1654,6 +1714,7 @@ int main(int argc, char* argv[])
             CoreSample cs;
             cs.id = i;
             cs.core_id = m->getCoreId(i);
+            cs.socket = m->getSocketId(static_cast<uint32>(i));
             if (m->isHybrid()) {
                 cs.type = (m->getCoreType(i) == TopologyEntry::Atom) ? "E" : "P";
             } else {
@@ -1698,6 +1759,11 @@ int main(int argc, char* argv[])
                 cs.temp_c = static_cast<double>(tj_max_c - th);
             } else {
                 cs.temp_c = s.pkg_temp_c;
+            }
+
+            if (cs.socket >= 0 && cs.socket < static_cast<int>(s.sockets.size())) {
+                auto& snap = s.sockets[static_cast<size_t>(cs.socket)];
+                snap.freq_ghz = std::max(snap.freq_ghz, cs.freq_ghz);
             }
 
             all_max = std::max(all_max, cs.freq_ghz);

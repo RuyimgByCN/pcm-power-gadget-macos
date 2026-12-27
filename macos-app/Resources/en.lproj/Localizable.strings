@@ -16,6 +16,10 @@
 /* Tabs */
 "tab.overview" = "Overview";
 "tab.per_core" = "Per-Core Monitor";
+"socket.total" = "Total";
+"socket.cpu_fmt" = "CPU %d";
+"socket.cores_fmt" = "CPU %d · %d cores";
+"socket.other_fmt" = "CPU %d  %.1fW · %.0f°C · %.2fGHz";
 "tab.analysis" = "Analysis";
 "tab.hardware" = "Hardware & API";
 
@@ -162,6 +166,8 @@
 
 "metric.vcore" = "Vcore";
 "metric.uncore" = "Uncore";
+"metric.uncore_v" = "Uncore V";
+"metric.uncore_throttle" = "Uncore throttle";
 "metric.smi" = "SMI";
 "metric.l2_hit" = "L2 Hit";
 "metric.l3_hit" = "L3 Hit";
